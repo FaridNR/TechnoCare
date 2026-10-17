@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+enum UserRole {
+  mahasiswa,
+  admin,
+}
+
 enum ReportStatus {
   dilaporkan,
   diproses,
@@ -78,16 +83,17 @@ extension ReportStatusExtension on ReportStatus {
 }
 
 extension ReportPriorityExtension on ReportPriority {
+  // Hanya tingkatan saja, estimasi waktu dihapus sesuai instruksi
   String get label {
     switch (this) {
       case ReportPriority.darurat:
-        return 'Darurat (2 Jam)';
+        return 'Darurat';
       case ReportPriority.tinggi:
-        return 'Tinggi (4 Jam)';
+        return 'Tinggi';
       case ReportPriority.sedang:
-        return 'Sedang (1 Hari)';
+        return 'Sedang';
       case ReportPriority.rendah:
-        return 'Rendah (3 Hari)';
+        return 'Rendah';
     }
   }
 
@@ -105,32 +111,41 @@ extension ReportPriorityExtension on ReportPriority {
   }
 }
 
+class AppUser {
+  final String id;
+  String username; // NIM untuk mahasiswa, username/NIP untuk admin
+  String password;
+  final UserRole role;
+  String name;
+  String? nim;
+  String? kelas;
+  String? prodi;
+
+  AppUser({
+    required this.id,
+    required this.username,
+    required this.password,
+    required this.role,
+    required this.name,
+    this.nim,
+    this.kelas,
+    this.prodi,
+  });
+
+  bool get isMahasiswa => role == UserRole.mahasiswa;
+  bool get isAdmin => role == UserRole.admin;
+}
+
 class FacilityCategory {
   final String id;
   final String name;
   final IconData icon;
-  final String defaultSla;
 
   const FacilityCategory({
     required this.id,
     required this.name,
     required this.icon,
-    required this.defaultSla,
   });
-}
-
-class BuildingRoom {
-  final String building;
-  final int floor;
-  final String roomName;
-
-  const BuildingRoom({
-    required this.building,
-    required this.floor,
-    required this.roomName,
-  });
-
-  String get fullLocation => '$building, Lantai $floor, $roomName';
 }
 
 class ReportTimelineEntry {
@@ -158,9 +173,8 @@ class FacilityReport {
   final String reporterNim;
   final String categoryId;
   final String categoryName;
-  final String building;
-  final int floor;
-  final String room;
+  final String building; // Gedung Putih, Gedung Chengho, Gedung FEB, Gedung Teknik, Domain Radio
+  final String room; // Deskripsi bebas ruangan / area
   final String title;
   final String description;
   ReportPriority priority;
@@ -174,7 +188,7 @@ class FacilityReport {
   final List<ReportTimelineEntry> timeline;
   int? rating;
   String? ratingComment;
-  int meTooCount; // Deteksi duplikat 'Saya juga mengalami'
+  int meTooCount;
 
   FacilityReport({
     required this.id,
@@ -184,7 +198,6 @@ class FacilityReport {
     required this.categoryId,
     required this.categoryName,
     required this.building,
-    required this.floor,
     required this.room,
     required this.title,
     required this.description,
@@ -202,7 +215,7 @@ class FacilityReport {
     this.meTooCount = 1,
   });
 
-  String get locationString => '$building, Lt. $floor - $room';
+  String get locationString => '$building - $room';
 }
 
 class InAppNotification {

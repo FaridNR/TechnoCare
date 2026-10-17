@@ -3,48 +3,68 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_care/main.dart';
 
 void main() {
-  testWidgets('CampusCare UM Monitoring Fasilitas smoke test and navigation', (WidgetTester tester) async {
+  testWidgets('CampusCare UM Auth & Role navigation smoke test', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2.0;
 
     await tester.pumpWidget(const CampusCareApp());
     await tester.pumpAndSettle();
 
-    // Verify Title & UM Branding
-    expect(find.text('Monitoring Fasilitas'), findsOneWidget);
-    expect(find.text('Universitas Mulia Balikpapan'), findsOneWidget);
+    // Default session sudah login sebagai Farid (Mahasiswa)
+    expect(find.text('CampusCare'), findsOneWidget);
     expect(find.text('Farid Noor Rahman'), findsOneWidget);
     expect(find.text('Laporkan Kerusakan Fasilitas'), findsOneWidget);
 
-    // Tab Laporan Saya
-    await tester.tap(find.text('Laporan Saya'));
-    await tester.pumpAndSettle();
-    expect(find.text('Semua Status'), findsOneWidget);
-
-    // Tab Panduan
+    // Buka tab Panduan (Pastikan kontak cepat sarpras sudah dihapus)
     await tester.tap(find.text('Panduan'));
     await tester.pumpAndSettle();
-    expect(find.text('Alur Pelaporan Fasilitas Kampus'), findsOneWidget);
+    expect(find.text('Alur Monitoring Fasilitas Kampus'), findsOneWidget);
+    expect(find.text('Posko Keamanan & Satpam UM'), findsNothing); // Kontak cepat telah dihapus
 
-    // Ganti Role ke Admin Sarpras via ActionChip
+    // Buka tab Profil
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ubah Password Akun'), findsOneWidget);
+    expect(find.text('Password Saat Ini'), findsOneWidget);
+
+    // Logout
+    await tester.tap(find.text('Keluar dari Akun (Logout)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Konfirmasi Logout'), findsOneWidget);
+    await tester.tap(find.text('Keluar'));
+    await tester.pumpAndSettle();
+
+    // Verifikasi kembali ke Halaman Login
+    expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
+    expect(find.text('Masuk Sebagai Mahasiswa'), findsOneWidget);
+
+    // Login sebagai Admin Sarpras via Quick Chip
+    await tester.tap(find.widgetWithText(ActionChip, 'Admin Sarpras'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Masuk Sebagai Admin Sarpras'));
+    await tester.pumpAndSettle();
+
+    // Verifikasi Dashboard Admin
+    expect(find.text('Antrian Sarpras UM'), findsOneWidget);
+    expect(find.text('Mahasiswa'), findsOneWidget);
+    expect(find.text('Statistik'), findsOneWidget);
+    expect(find.text('Gedung'), findsOneWidget);
+
+    // Buka tab Mahasiswa (Manajemen Pengguna oleh Admin)
     await tester.tap(find.text('Mahasiswa'));
     await tester.pumpAndSettle();
+    expect(find.text('Kelola Data Mahasiswa'), findsOneWidget);
+    expect(find.text('Input Mahasiswa'), findsOneWidget);
 
-    // Pilih Opsi Admin di BottomSheet
-    expect(find.text('Admin Unit Fasilitas & Sarpras'), findsOneWidget);
-    await tester.tap(find.text('Admin Unit Fasilitas & Sarpras'));
+    // Buka tab Gedung (Master Data 5 Gedung)
+    await tester.tap(find.text('Gedung'));
     await tester.pumpAndSettle();
-
-    // Verifikasi tampilan Admin Sarpras
-    expect(find.text('Antrian Masuk'), findsOneWidget);
-    expect(find.text('Statistik SLA'), findsOneWidget);
-    expect(find.text('Master Data'), findsOneWidget);
-
-    // Tab Statistik SLA
-    await tester.tap(find.text('Statistik SLA'));
-    await tester.pumpAndSettle();
-    expect(find.text('Statistik & Kinerja Sarpras'), findsOneWidget);
-    expect(find.text('Ekspor Rekap Laporan (.CSV)'), findsOneWidget);
+    expect(find.text('5 Gedung Resmi Universitas Mulia'), findsOneWidget);
+    expect(find.text('Gedung Putih'), findsOneWidget);
+    expect(find.text('Gedung Chengho'), findsOneWidget);
+    expect(find.text('Gedung FEB'), findsOneWidget);
+    expect(find.text('Gedung Teknik'), findsOneWidget);
+    expect(find.text('Domain Radio'), findsOneWidget);
 
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -58,8 +78,7 @@ void main() {
     await tester.pumpWidget(const CampusCareApp());
     await tester.pumpAndSettle();
 
-    // Pastikan tidak ada RenderFlex overflow
-    expect(find.text('Monitoring Fasilitas'), findsOneWidget);
+    expect(find.text('CampusCare'), findsOneWidget);
 
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

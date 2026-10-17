@@ -2,40 +2,132 @@ import 'package:flutter/material.dart';
 import '../data/facility_mock_data.dart';
 import '../models/facility_models.dart';
 
-enum UserRole {
-  mahasiswa,
-  adminSarpras,
-}
-
 class FacilityRepository extends ChangeNotifier {
-  UserRole currentRole = UserRole.mahasiswa;
-
-  // Profil Aktif Mahasiswa UM
-  final String currentUserName = 'Farid Noor Rahman';
-  final String currentUserNim = '2411001';
-  final String currentUserClass = 'IFB5J';
-  final String currentUserEmail = 'farid.2411001@student.universitasmulia.ac.id';
-
-  // Profil Admin Sarpras UM
-  final String adminName = 'Pak Dedi Kurniawan';
-  final String adminRoleTitle = 'Kepala Unit Sarana & Prasarana UM';
-
+  final List<AppUser> _users = [];
   final List<FacilityReport> _reports = [];
   final List<InAppNotification> _notifications = [];
 
+  AppUser? _currentUser;
+
   FacilityRepository() {
+    _users.addAll(FacilityMockData.initialUsers());
     _reports.addAll(FacilityMockData.initialReports());
     _notifications.addAll(FacilityMockData.initialNotifications());
+    // Default session: langsung login sebagai Farid (Mahasiswa) untuk kenyamanan awal
+    _currentUser = _users.firstWhere((u) => u.username == '2411001');
   }
 
+  AppUser? get currentUser => _currentUser;
+  bool get isLoggedIn => _currentUser != null;
+  UserRole get currentRole => _currentUser?.role ?? UserRole.mahasiswa;
+
+  List<AppUser> get allUsers => List.unmodifiable(_users);
+  List<AppUser> get students => List.unmodifiable(_users.where((u) => u.isMahasiswa).toList());
   List<FacilityReport> get reports => List.unmodifiable(_reports);
   List<InAppNotification> get notifications => List.unmodifiable(_notifications);
 
-  int get unreadNotificationCount =>
-      _notifications.where((n) => !n.isRead).length;
+  int get unreadNotificationCount => _notifications.where((n) => !n.isRead).length;
 
-  void switchRole(UserRole role) {
-    currentRole = role;
+  // ==========================================
+  // AUTENTIKASI & PASSWORD
+  // ==========================================
+  bool login(String username, String password) {
+    final cleanUsername = username.trim().toLowerCase();
+    final cleanPassword = password.trim();
+
+    try {
+      final user = _users.firstWhere(
+        (u) => u.username.toLowerCase() == cleanUsername && u.password == cleanPassword,
+      );
+      _currentUser = user;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void logout() {
+    _currentUser = null;
+    notifyListeners();
+  }
+
+  bool changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) {
+    if (_currentUser == null) return false;
+    if (_currentUser!.password != oldPassword) return false;
+
+    _currentUser!.password = newPassword;
+    notifyListeners();
+    return true;
+  }
+
+  // ==========================================
+  // MANAJEMEN MAHASISWA OLEH ADMIN
+  // ==========================================
+  bool addStudent({
+    required String name,
+    required String nim,
+    required String kelas,
+    required String prodi,
+  }) {
+    final cleanNim = nim.trim();
+    final exists = _users.any((u) => u.username == cleanNim || u.nim == cleanNim);
+    if (exists) return false;
+
+    // Password default adalah NIM sesuai instruksi
+    final newStudent = AppUser(
+      id: 'u_${DateTime.now().millisecondsSinceEpoch}',
+      username: cleanNim,
+      password: cleanNim,
+      role: UserRole.mahasiswa,
+      name: name.trim(),
+      nim: cleanNim,
+      kelas: kelas.trim().toUpperCase(),
+      prodi: prodi.trim(),
+    );
+
+    _users.add(newStudent);
+    notifyListeners();
+    return true;
+  }
+
+  bool updateStudent({
+    required String id,
+    required String name,
+    required String kelas,
+    required String prodi,
+  }) {
+    try {
+      final student = _users.firstWhere((u) => u.id == id);
+      student.name = name.trim();
+      student.kelas = kelas.trim().toUpperCase();
+      student.prodi = prodi.trim();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool resetStudentPassword(String id) {
+    try {
+      final student = _users.firstWhere((u) => u.id == id);
+      if (student.nim != null) {
+        student.password = student.nim!;
+        notifyListeners();
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void deleteStudent(String id) {
+    _users.removeWhere((u) => u.id == id);
     notifyListeners();
   }
 
@@ -46,13 +138,14 @@ class FacilityRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Buat Laporan Baru (FR-02)
+  // ==========================================
+  // PELAPORAN FASILITAS
+  // ==========================================
   FacilityReport createReport({
     required String categoryId,
     required String categoryName,
     required String building,
-    required int floor,
-    required String room,
+    required String room, // Deskripsi bebas ruangan / area
     required String title,
     required String description,
     ReportPriority priority = ReportPriority.sedang,
@@ -62,15 +155,17 @@ class FacilityRepository extends ChangeNotifier {
     final nextNumber = (_reports.length + 1).toString().padLeft(4, '0');
     final code = 'LP-${now.year}-$nextNumber';
 
+    final reporterName = _currentUser?.name ?? 'Mahasiswa Universitas Mulia';
+    final reporterNim = _currentUser?.nim ?? '2411001';
+
     final newReport = FacilityReport(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       code: code,
-      reporterName: currentUserName,
-      reporterNim: currentUserNim,
+      reporterName: reporterName,
+      reporterNim: reporterNim,
       categoryId: categoryId,
       categoryName: categoryName,
       building: building,
-      floor: floor,
       room: room,
       title: title,
       description: description,
@@ -82,7 +177,7 @@ class FacilityRepository extends ChangeNotifier {
       timeline: [
         ReportTimelineEntry(
           status: ReportStatus.dilaporkan,
-          actor: '$currentUserName ($currentUserNim)',
+          actor: '$reporterName ($reporterNim)',
           role: 'Mahasiswa Pelapor',
           note: 'Laporan kerusakan fasilitas berhasil dikirim ke unit sarpras.',
           timestamp: now,
@@ -107,21 +202,18 @@ class FacilityRepository extends ChangeNotifier {
     return newReport;
   }
 
-  // Cari Laporan Serupa di Lokasi & Kategori yang Sama (Deteksi Duplikat FR-06)
   List<FacilityReport> findSimilarActiveReports({
     required String building,
-    required String room,
     required String categoryId,
   }) {
     return _reports.where((r) {
-      final isSameLocation = r.building == building && r.room == room;
+      final isSameBuilding = r.building == building;
       final isSameCategory = r.categoryId == categoryId;
       final isActive = r.status != ReportStatus.selesai && r.status != ReportStatus.ditolak;
-      return isSameLocation && isSameCategory && isActive;
+      return isSameBuilding && isSameCategory && isActive;
     }).toList();
   }
 
-  // Dukung Laporan yang Sudah Ada ("Saya Juga Mengalami" FR-06)
   void supportExistingReport(String reportId) {
     final report = _reports.firstWhere((r) => r.id == reportId);
     report.meTooCount += 1;
@@ -141,7 +233,6 @@ class FacilityRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Update Status oleh Admin Sarpras (FR-11)
   void updateReportStatus({
     required String reportId,
     required ReportStatus nextStatus,
@@ -169,11 +260,13 @@ class FacilityRepository extends ChangeNotifier {
       report.resolvedAt = now;
     }
 
+    final adminActor = _currentUser?.name ?? 'Admin Sarpras UM';
+
     report.timeline.add(
       ReportTimelineEntry(
         status: nextStatus,
-        actor: adminName,
-        role: adminRoleTitle,
+        actor: adminActor,
+        role: 'Unit Sarana & Prasarana UM',
         note: note,
         timestamp: now,
         proofPhotoUrl: proofPhotoUrl,
@@ -194,7 +287,6 @@ class FacilityRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Mahasiswa Konfirmasi Selesai & Beri Rating (FR-07)
   void completeReportByStudent({
     required String reportId,
     required int rating,
@@ -209,10 +301,12 @@ class FacilityRepository extends ChangeNotifier {
     report.rating = rating;
     report.ratingComment = comment;
 
+    final studentName = _currentUser?.name ?? 'Mahasiswa Pelapor';
+
     report.timeline.add(
       ReportTimelineEntry(
         status: ReportStatus.selesai,
-        actor: currentUserName,
+        actor: studentName,
         role: 'Mahasiswa Pelapor',
         note: 'Dikonfirmasi selesai oleh mahasiswa dengan rating $rating bintang: "$comment"',
         timestamp: now,
@@ -233,7 +327,6 @@ class FacilityRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Mahasiswa Buka Kembali Laporan (Reopen FR-07)
   void reopenReportByStudent({
     required String reportId,
     required String reason,
@@ -244,10 +337,12 @@ class FacilityRepository extends ChangeNotifier {
     report.status = ReportStatus.diproses;
     report.updatedAt = now;
 
+    final studentName = _currentUser?.name ?? 'Mahasiswa Pelapor';
+
     report.timeline.add(
       ReportTimelineEntry(
         status: ReportStatus.diproses,
-        actor: currentUserName,
+        actor: studentName,
         role: 'Mahasiswa Pelapor',
         note: 'Laporan dibuka kembali oleh pelapor (Reopen). Alasan: $reason',
         timestamp: now,
@@ -268,7 +363,6 @@ class FacilityRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Batalkan Laporan (FR-08)
   void cancelReportByStudent(String reportId) {
     final report = _reports.firstWhere((r) => r.id == reportId);
     if (report.status == ReportStatus.dilaporkan) {
@@ -277,7 +371,7 @@ class FacilityRepository extends ChangeNotifier {
       report.timeline.add(
         ReportTimelineEntry(
           status: ReportStatus.ditolak,
-          actor: currentUserName,
+          actor: _currentUser?.name ?? 'Mahasiswa Pelapor',
           role: 'Mahasiswa Pelapor',
           note: 'Laporan dibatalkan sendiri oleh mahasiswa pelapor.',
           timestamp: DateTime.now(),
@@ -287,7 +381,6 @@ class FacilityRepository extends ChangeNotifier {
     }
   }
 
-  // Statistik untuk Pimpinan & Admin (FR-18)
   int get totalReports => _reports.length;
   int get activeReports => _reports.where((r) => r.status != ReportStatus.selesai && r.status != ReportStatus.ditolak).length;
   int get completedReports => _reports.where((r) => r.status == ReportStatus.selesai).length;

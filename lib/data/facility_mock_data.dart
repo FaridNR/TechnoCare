@@ -2,76 +2,99 @@ import 'package:flutter/material.dart';
 import '../models/facility_models.dart';
 
 class FacilityMockData {
+  // 5 Gedung Resmi sesuai arahan user
+  static const List<String> buildings = [
+    'Gedung Putih',
+    'Gedung Chengho',
+    'Gedung FEB',
+    'Gedung Teknik',
+    'Domain Radio',
+  ];
+
   static const List<FacilityCategory> categories = [
     FacilityCategory(
       id: 'cat_ac',
       name: 'AC & Pendingin Ruangan',
       icon: Icons.ac_unit,
-      defaultSla: '1 Hari Kerja',
     ),
     FacilityCategory(
       id: 'cat_net',
       name: 'Jaringan Wi-Fi & Internet',
       icon: Icons.wifi,
-      defaultSla: '4 Jam Kerja',
     ),
     FacilityCategory(
       id: 'cat_elec',
       name: 'Kelistrikan & Lampu',
       icon: Icons.lightbulb_outline,
-      defaultSla: '4 Jam Kerja',
     ),
     FacilityCategory(
       id: 'cat_proj',
       name: 'Proyektor & Sound System',
       icon: Icons.videocam_outlined,
-      defaultSla: '4 Jam Kerja',
     ),
     FacilityCategory(
       id: 'cat_furn',
       name: 'Furnitur, Kursi & Meja',
       icon: Icons.chair_outlined,
-      defaultSla: '5 Hari Kerja',
     ),
     FacilityCategory(
       id: 'cat_sani',
       name: 'Sanitasi & Toilet',
       icon: Icons.water_drop_outlined,
-      defaultSla: '1 Hari Kerja',
     ),
     FacilityCategory(
       id: 'cat_bldg',
       name: 'Pintu, Jendela & Plafon',
       icon: Icons.door_front_door_outlined,
-      defaultSla: '3 Hari Kerja',
     ),
     FacilityCategory(
       id: 'cat_clean',
       name: 'Kebersihan & Fasilitas Umum',
       icon: Icons.cleaning_services_outlined,
-      defaultSla: '1 Hari Kerja',
     ),
   ];
 
-  static const Map<String, Map<int, List<String>>> universityLocations = {
-    'Gedung Cheng Ho (FIKOM)': {
-      1: ['Posko Keamanan & Info', 'Ruang Tata Usaha FIKOM', 'Lab Komputer A', 'Toilet Lt. 1'],
-      2: ['Lab Jaringan Komputer', 'Lab Rekayasa Perangkat Lunak', 'Ruang Dosen FIKOM', 'Ruang Kelas CH-201', 'Ruang Kelas CH-202'],
-      3: ['Aula Teater Cheng Ho', 'Lab Multimedia & Grafis', 'Ruang Kelas CH-301', 'Ruang Kelas CH-302'],
-    },
-    'Gedung Utama (Rektorat)': {
-      1: ['Lobby Rektorat & Informasi', 'Biro Administrasi Akademik (BAA)', 'Klinik & Pos Medis Kampus UM'],
-      2: ['Ruang Rapat Pimpinan', 'Ruang Konseling & Bimbingan Mahasiswa', 'Sekretariat Satgas PPKS'],
-    },
-    'Gedung Putih (Gedung B)': {
-      1: ['Perpustakaan Pusat UM', 'Ruang Baca & E-Library', 'Ruang Kelas B-101'],
-      2: ['Ruang Kelas B-201', 'Ruang Kelas B-202', 'Ruang Kelas B-203', 'Ruang Kelas B-204'],
-      3: ['Ruang Kelas B-301', 'Ruang Kelas B-302', 'Studio Kreatif Mahasiswa'],
-    },
-    'Area Terbuka & Parkir': {
-      1: ['Area Parkir Barat Gedung Utama', 'Area Parkir Timur Gedung Cheng Ho', 'Kantin Kampus Outdoor', 'Gazebo Diskusi Mahasiswa'],
-    },
-  };
+  static List<AppUser> initialUsers() {
+    return [
+      AppUser(
+        id: 'u_admin',
+        username: 'admin',
+        password: 'admin',
+        role: UserRole.admin,
+        name: 'Pak Dedi Kurniawan',
+      ),
+      AppUser(
+        id: 'u_farid',
+        username: '2411001',
+        password: '2411001',
+        role: UserRole.mahasiswa,
+        name: 'Farid Noor Rahman',
+        nim: '2411001',
+        kelas: 'IFB5J',
+        prodi: 'S1 Informatika',
+      ),
+      AppUser(
+        id: 'u_reva',
+        username: '2411003',
+        password: '2411003',
+        role: UserRole.mahasiswa,
+        name: 'Reva Al Deedat',
+        nim: '2411003',
+        kelas: 'IFB5B',
+        prodi: 'S1 Informatika',
+      ),
+      AppUser(
+        id: 'u_aulia',
+        username: '2411015',
+        password: '2411015',
+        role: UserRole.mahasiswa,
+        name: 'Aulia Ainun Najwa',
+        nim: '2411015',
+        kelas: 'SA3A',
+        prodi: 'S1 Sastra Inggris',
+      ),
+    ];
+  }
 
   static List<FacilityReport> initialReports() {
     final now = DateTime.now();
@@ -84,14 +107,13 @@ class FacilityMockData {
         reporterNim: '2411001',
         categoryId: 'cat_ac',
         categoryName: 'AC & Pendingin Ruangan',
-        building: 'Gedung Cheng Ho (FIKOM)',
-        floor: 2,
-        room: 'Lab Jaringan Komputer',
+        building: 'Gedung Chengho',
+        room: 'Lab Jaringan Komputer Lt. 2',
         title: 'AC sisi barat hanya mengeluarkan angin hangat',
         description: 'AC unit nomor 2 di Lab Jaringan tidak dingin sejak pagi. Suhu ruangan panas saat praktikum berlangsung dan kipas indoor berbunyi bising.',
         priority: ReportPriority.sedang,
         status: ReportStatus.diproses,
-        assignedTechnician: 'Pak Bambang (Teknisi HVAC Sarpras)',
+        assignedTechnician: 'Pak Bambang (Teknisi HVAC)',
         photos: ['assets/images/sample_ac.jpg'],
         createdAt: now.subtract(const Duration(days: 1, hours: 3)),
         updatedAt: now.subtract(const Duration(hours: 5)),
@@ -99,7 +121,7 @@ class FacilityMockData {
         timeline: [
           ReportTimelineEntry(
             status: ReportStatus.dilaporkan,
-            actor: 'Farid Noor Rahman (Mahasiswa)',
+            actor: 'Farid Noor Rahman (2411001)',
             role: 'Pelapor',
             note: 'Laporan kerusakan AC berhasil dikirim melalui aplikasi.',
             timestamp: now.subtract(const Duration(days: 1, hours: 3)),
@@ -120,8 +142,7 @@ class FacilityMockData {
         reporterNim: '2411015',
         categoryId: 'cat_proj',
         categoryName: 'Proyektor & Sound System',
-        building: 'Gedung Putih (Gedung B)',
-        floor: 2,
+        building: 'Gedung Putih',
         room: 'Ruang Kelas B-204',
         title: 'Proyektor LCD berkedip dan lampu indikator merah',
         description: 'Proyektor mati otomatis setiap 5 menit pemakaian. Dosen tidak dapat menampilkan materi perkuliahan secara optimal.',
@@ -136,7 +157,7 @@ class FacilityMockData {
         timeline: [
           ReportTimelineEntry(
             status: ReportStatus.dilaporkan,
-            actor: 'Aulia Ainun Najwa (Mahasiswa)',
+            actor: 'Aulia Ainun Najwa (2411015)',
             role: 'Pelapor',
             note: 'Laporan proyektor berkedip di B-204 dibuat.',
             timestamp: now.subtract(const Duration(days: 2, hours: 8)),
@@ -152,7 +173,7 @@ class FacilityMockData {
             status: ReportStatus.diperbaiki,
             actor: 'Mas Hendra (Teknisi AV)',
             role: 'Teknisi',
-            note: 'Penggantian kabel HDMI tanam dan pembersihan kipas proyektor selesai dilakukan. Proyektor telah dites menyala normal selama 30 menit.',
+            note: 'Penggantian kabel HDMI tanam dan pembersihan kipas proyektor selesai dilakukan. Proyektor telah dites menyala normal.',
             timestamp: now.subtract(const Duration(hours: 2)),
             proofPhotoUrl: 'assets/images/sample_projector_fixed.jpg',
           ),
@@ -165,9 +186,8 @@ class FacilityMockData {
         reporterNim: '2411001',
         categoryId: 'cat_net',
         categoryName: 'Jaringan Wi-Fi & Internet',
-        building: 'Gedung Cheng Ho (FIKOM)',
-        floor: 3,
-        room: 'Ruang Kelas CH-301',
+        building: 'Gedung Teknik',
+        room: 'Ruang Laboratorium Hardware & Robotika',
         title: 'Access Point Wi-Fi @Mulia-Student tidak dapat IP',
         description: 'Koneksi Wi-Fi stuck di obtaining IP address saat mahasiswa hendak presensi online dan ujian kuis.',
         priority: ReportPriority.tinggi,
@@ -179,11 +199,11 @@ class FacilityMockData {
         resolvedAt: now.subtract(const Duration(days: 3)),
         meTooCount: 8,
         rating: 5,
-        ratingComment: 'Terima kasih tim IT, Wi-Fi langsung lancar kembali sebelum jam perkuliahan siang dimulai!',
+        ratingComment: 'Terima kasih tim IT, Wi-Fi langsung lancar kembali sebelum jam perkuliahan dimulai!',
         timeline: [
           ReportTimelineEntry(
             status: ReportStatus.dilaporkan,
-            actor: 'Farid Noor Rahman',
+            actor: 'Farid Noor Rahman (2411001)',
             role: 'Pelapor',
             note: 'Laporan kendala jaringan dikirim.',
             timestamp: now.subtract(const Duration(days: 4)),
@@ -204,7 +224,7 @@ class FacilityMockData {
           ),
           ReportTimelineEntry(
             status: ReportStatus.selesai,
-            actor: 'Farid Noor Rahman',
+            actor: 'Farid Noor Rahman (2411001)',
             role: 'Pelapor',
             note: 'Mahasiswa mengonfirmasi perbaikan selesai dengan rating 5 bintang.',
             timestamp: now.subtract(const Duration(days: 3)),
@@ -218,12 +238,11 @@ class FacilityMockData {
         reporterNim: '2411003',
         categoryId: 'cat_elec',
         categoryName: 'Kelistrikan & Lampu',
-        building: 'Area Terbuka & Parkir',
-        floor: 1,
-        room: 'Area Parkir Barat Gedung Utama',
-        title: 'Lampu penerangan parkir barat padam di malam hari',
-        description: 'Dua tiang lampu LED di jalur keluar parkir barat tidak menyala, area cukup gelap dan rawan tersandung saat pulang kuliah malam.',
-        priority: ReportPriority.sedang,
+        building: 'Domain Radio',
+        room: 'Studio Siaran Utama',
+        title: 'Stop kontak panel audio mengeluarkan percikan kecil',
+        description: 'Stop kontak di sebelah mixer audio longgar dan berbunyi mendesis saat kabel mic dicolokkan.',
+        priority: ReportPriority.darurat,
         status: ReportStatus.dilaporkan,
         photos: [],
         createdAt: now.subtract(const Duration(hours: 3)),
@@ -232,9 +251,9 @@ class FacilityMockData {
         timeline: [
           ReportTimelineEntry(
             status: ReportStatus.dilaporkan,
-            actor: 'Reva Al Deedat',
+            actor: 'Reva Al Deedat (2411003)',
             role: 'Pelapor',
-            note: 'Laporan baru diterima oleh sistem, menunggu verifikasi petugas sarana-prasarana.',
+            note: 'Laporan baru diterima oleh sistem, menunggu verifikasi petugas sarpras.',
             timestamp: now.subtract(const Duration(hours: 3)),
           ),
         ],

@@ -23,10 +23,10 @@ class StudentHomeScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: repository,
       builder: (context, _) {
+        final user = repository.currentUser;
         final reports = repository.reports;
-        final myReports = reports.where((r) => r.reporterNim == repository.currentUserNim).toList();
+        final myReports = reports.where((r) => r.reporterNim == (user?.nim ?? '')).toList();
 
-        // Laporan yang butuh konfirmasi (status: diperbaiki)
         final needsConfirmation = myReports.where((r) => r.status == ReportStatus.diperbaiki).toList();
 
         return SingleChildScrollView(
@@ -51,12 +51,19 @@ class StudentHomeScreen extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          width: 48,
+                          height: 48,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
                             shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.5),
                           ),
-                          child: const Icon(Icons.school, color: Colors.white, size: 24),
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/images/logo_mulia.png',
+                              fit: BoxFit.cover,
+                              errorBuilder: (ctx, err, stack) => const Icon(Icons.school, color: Colors.white),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -64,7 +71,7 @@ class StudentHomeScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                repository.currentUserName,
+                                user?.name ?? 'Mahasiswa Universitas Mulia',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 16,
@@ -72,7 +79,7 @@ class StudentHomeScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'NIM: ${repository.currentUserNim} • S1 Informatika (${repository.currentUserClass})',
+                                'NIM: ${user?.nim ?? "-"} • ${user?.prodi ?? "S1 Informatika"} (${user?.kelas ?? "-"})',
                                 style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.9),
                                   fontSize: 12,
@@ -83,9 +90,9 @@ class StudentHomeScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     Text(
-                      'Monitoring Fasilitas Kampus Universitas Mulia',
+                      'Portal Monitoring Fasilitas Kampus Universitas Mulia',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.95),
                         fontSize: 13,
@@ -239,9 +246,9 @@ class StudentHomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              // Standar Layanan SLA Sarpras Universitas Mulia
+              // Tingkat Urgensi Penanganan Sarpras (Tanpa Estimasi Waktu sesuai instruksi)
               const Text(
-                'Standar Waktu Penanganan (SLA Sarpras)',
+                'Tingkat Urgensi Penanganan Fasilitas',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
               ),
               const SizedBox(height: 8),
@@ -250,22 +257,28 @@ class StudentHomeScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
-                      _buildSlaRow(
-                        urgency: 'Darurat (2 Jam)',
+                      _buildPriorityRow(
+                        urgency: 'Darurat',
                         cases: 'Korsleting, kebocoran pipa utama, bahaya keselamatan fisik',
                         color: ReportPriority.darurat.color,
                       ),
                       const Divider(height: 16, color: AppTheme.border),
-                      _buildSlaRow(
-                        urgency: 'Tinggi (4 Jam)',
+                      _buildPriorityRow(
+                        urgency: 'Tinggi',
                         cases: 'Proyektor mati saat kuliah, Wi-Fi kelas padam, lampu ruang ujian',
                         color: ReportPriority.tinggi.color,
                       ),
                       const Divider(height: 16, color: AppTheme.border),
-                      _buildSlaRow(
-                        urgency: 'Sedang (1 Hari)',
-                        cases: 'AC tidak dingin, kursi patah, saklar stop kontak longgar',
+                      _buildPriorityRow(
+                        urgency: 'Sedang',
+                        cases: 'AC tidak dingin, kursi patah, stop kontak longgar',
                         color: ReportPriority.sedang.color,
+                      ),
+                      const Divider(height: 16, color: AppTheme.border),
+                      _buildPriorityRow(
+                        urgency: 'Rendah',
+                        cases: 'Kerusakan kosmetik ringan, cat dinding mengelupas, pintu seret',
+                        color: ReportPriority.rendah.color,
                       ),
                     ],
                   ),
@@ -319,7 +332,7 @@ class StudentHomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSlaRow({
+  Widget _buildPriorityRow({
     required String urgency,
     required String cases,
     required Color color,
@@ -328,9 +341,9 @@ class StudentHomeScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 8,
-          height: 8,
-          margin: const EdgeInsets.only(top: 4),
+          width: 10,
+          height: 10,
+          margin: const EdgeInsets.only(top: 3),
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 8),
@@ -340,11 +353,12 @@ class StudentHomeScreen extends StatelessWidget {
             children: [
               Text(
                 urgency,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color),
               ),
+              const SizedBox(height: 2),
               Text(
                 cases,
-                style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
               ),
             ],
           ),
@@ -376,9 +390,10 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
     return ListenableBuilder(
       listenable: widget.repository,
       builder: (context, _) {
+        final currentNim = widget.repository.currentUser?.nim ?? '';
         final allReports = widget.repository.reports;
         final myReports = allReports.where((r) {
-          final isMine = r.reporterNim == widget.repository.currentUserNim;
+          final isMine = r.reporterNim == currentNim;
           final matchStatus = _filterStatus == null || r.status == _filterStatus;
           final matchSearch = _searchQuery.isEmpty ||
               r.code.toLowerCase().contains(_searchQuery.toLowerCase()) ||
@@ -606,5 +621,109 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
 
   String _formatDate(DateTime dt) {
     return '${dt.day}/${dt.month}/${dt.year}';
+  }
+}
+
+// ==========================================
+// 3. TAB PANDUAN PELAPORAN
+// (Kontak cepat sarpras & teknisi telah dihapus sesuai instruksi)
+// ==========================================
+class StudentGuideScreen extends StatelessWidget {
+  const StudentGuideScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Panduan Pelaporan'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Alur Monitoring Fasilitas Kampus',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  _buildWorkflowStep(
+                    step: '1',
+                    title: 'Dilaporkan',
+                    desc: 'Mahasiswa memilih gedung dan mengisi deskripsi ruangan serta foto kendala.',
+                    color: ReportStatus.dilaporkan.color,
+                  ),
+                  const Divider(height: 20, color: AppTheme.border),
+                  _buildWorkflowStep(
+                    step: '2',
+                    title: 'Diproses',
+                    desc: 'Admin sarpras memverifikasi laporan, menentukan tingkat urgensi, dan menugaskan teknisi.',
+                    color: ReportStatus.diproses.color,
+                  ),
+                  const Divider(height: 20, color: AppTheme.border),
+                  _buildWorkflowStep(
+                    step: '3',
+                    title: 'Diperbaiki',
+                    desc: 'Teknisi menyelesaikan perbaikan fisik di lapangan dan menyertakan foto bukti pekerjaan.',
+                    color: ReportStatus.diperbaiki.color,
+                  ),
+                  const Divider(height: 20, color: AppTheme.border),
+                  _buildWorkflowStep(
+                    step: '4',
+                    title: 'Selesai',
+                    desc: 'Mahasiswa mengonfirmasi perbaikan tuntas dan memberikan rating kepuasan (1-5 bintang).',
+                    color: ReportStatus.selesai.color,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWorkflowStep({
+    required String step,
+    required String title,
+    required String desc,
+    required Color color,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          child: Text(
+            step,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: color),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                desc,
+                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.3),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }

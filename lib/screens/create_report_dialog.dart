@@ -17,14 +17,12 @@ class CreateReportScreen extends StatefulWidget {
 class _CreateReportScreenState extends State<CreateReportScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // State Pilihan
   FacilityCategory? _selectedCategory;
-  String _selectedBuilding = FacilityMockData.universityLocations.keys.first;
-  late int _selectedFloor;
-  late String _selectedRoom;
-
+  String _selectedBuilding = FacilityMockData.buildings.first;
+  final _roomController = TextEditingController();
   final _titleController = TextEditingController();
   final _descController = TextEditingController();
+
   ReportPriority _selectedPriority = ReportPriority.sedang;
   bool _hasPhotoAttached = false;
 
@@ -32,33 +30,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   void initState() {
     super.initState();
     _selectedCategory = FacilityMockData.categories.first;
-    _updateFloorsAndRooms();
-  }
-
-  void _updateFloorsAndRooms() {
-    final floors = FacilityMockData.universityLocations[_selectedBuilding]!.keys.toList()..sort();
-    _selectedFloor = floors.first;
-    final rooms = FacilityMockData.universityLocations[_selectedBuilding]![_selectedFloor]!;
-    _selectedRoom = rooms.first;
-  }
-
-  void _onBuildingChanged(String? newBuilding) {
-    if (newBuilding != null && newBuilding != _selectedBuilding) {
-      setState(() {
-        _selectedBuilding = newBuilding;
-        _updateFloorsAndRooms();
-      });
-    }
-  }
-
-  void _onFloorChanged(int? newFloor) {
-    if (newFloor != null && newFloor != _selectedFloor) {
-      setState(() {
-        _selectedFloor = newFloor;
-        final rooms = FacilityMockData.universityLocations[_selectedBuilding]![_selectedFloor]!;
-        _selectedRoom = rooms.first;
-      });
-    }
   }
 
   void _submitReport() {
@@ -67,8 +38,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         categoryId: _selectedCategory!.id,
         categoryName: _selectedCategory!.name,
         building: _selectedBuilding,
-        floor: _selectedFloor,
-        room: _selectedRoom,
+        room: _roomController.text.trim(),
         title: _titleController.text.trim(),
         description: _descController.text.trim(),
         priority: _selectedPriority,
@@ -101,7 +71,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Laporan kerusakan di ${report.room} telah masuk ke sistem unit sarana-prasarana Universitas Mulia dengan status Dilaporkan.',
+                'Laporan kerusakan di ${report.building} (${report.room}) telah masuk ke antrian sarpras dengan status Dilaporkan.',
                 style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
               ),
               const SizedBox(height: 10),
@@ -113,11 +83,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.timer_outlined, size: 16, color: AppTheme.primary),
+                    const Icon(Icons.priority_high, size: 16, color: AppTheme.primary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Target mulai diproses: ${_selectedPriority.label}',
+                        'Tingkat Urgensi: ${_selectedPriority.label}',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primary),
                       ),
                     ),
@@ -159,17 +129,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Cari apakah ada laporan serupa aktif di lokasi dan kategori ini (FR-06)
     final similarReports = _selectedCategory == null
         ? <FacilityReport>[]
         : widget.repository.findSimilarActiveReports(
             building: _selectedBuilding,
-            room: _selectedRoom,
             categoryId: _selectedCategory!.id,
           );
-
-    final floors = FacilityMockData.universityLocations[_selectedBuilding]!.keys.toList()..sort();
-    final rooms = FacilityMockData.universityLocations[_selectedBuilding]![_selectedFloor]!;
 
     return Scaffold(
       appBar: AppBar(
@@ -182,7 +147,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Langkah 1: Kategori Fasilitas
+              // 1. Kategori Fasilitas
               const Text(
                 '1. Pilih Kategori Fasilitas',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
@@ -215,84 +180,45 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Langkah 2: Lokasi Bertingkat Universitas Mulia
+              // 2. Lokasi di Kampus Universitas Mulia
               const Text(
                 '2. Lokasi di Kampus Universitas Mulia',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
               ),
               const SizedBox(height: 8),
 
-              // Dropdown Gedung
+              // Dropdown Gedung (Gedung Putih, Gedung Chengho, Gedung FEB, Gedung Teknik, Domain Radio)
               const Text('Gedung Kampus', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: _selectedBuilding,
-                items: FacilityMockData.universityLocations.keys.map((bldg) {
+                items: FacilityMockData.buildings.map((bldg) {
                   return DropdownMenuItem(
                     value: bldg,
                     child: Text(bldg, overflow: TextOverflow.ellipsis, maxLines: 1),
                   );
                 }).toList(),
-                onChanged: _onBuildingChanged,
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedBuilding = val);
+                },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
 
-              // Baris Lantai dan Ruangan
-              Row(
-                children: [
-                  // Lantai
-                  SizedBox(
-                    width: 100,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Lantai', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 4),
-                        DropdownButtonFormField<int>(
-                          isExpanded: true,
-                          initialValue: _selectedFloor,
-                          items: floors.map((f) {
-                            return DropdownMenuItem(
-                              value: f,
-                              child: Text('Lt. $f', overflow: TextOverflow.ellipsis),
-                            );
-                          }).toList(),
-                          onChanged: _onFloorChanged,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-
-                  // Ruangan
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Ruangan / Area', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 4),
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: _selectedRoom,
-                          items: rooms.map((rm) {
-                            return DropdownMenuItem(
-                              value: rm,
-                              child: Text(rm, overflow: TextOverflow.ellipsis, maxLines: 1),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) setState(() => _selectedRoom = val);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              // Deskripsi Ruangan / Area (Bebas diisi)
+              const Text('Ruangan / Area (Bebas Diisi)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              TextFormField(
+                controller: _roomController,
+                decoration: const InputDecoration(
+                  hintText: 'Contoh: Lab Jaringan Lt. 2, Ruang B-204, Studio Siaran, Toilet Lt. 1...',
+                ),
+                validator: (val) =>
+                    (val == null || val.trim().isEmpty) ? 'Deskripsi ruangan / area wajib diisi' : null,
               ),
               const SizedBox(height: 14),
 
-              // Deteksi Laporan Serupa (FR-06 Anti-Duplikasi)
+              // Deteksi Laporan Serupa di Gedung & Kategori yang Sama (FR-06)
               if (similarReports.isNotEmpty) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -310,7 +236,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
-                              'Kendala Serupa Sudah Dilaporkan di Ruangan Ini',
+                              'Kendala Serupa Ditemukan di Gedung Ini',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
@@ -322,7 +248,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Laporan "${similarReports.first.title}" (${similarReports.first.code}) sedang berstatus ${similarReports.first.status.label}. Kamu tidak perlu membuat laporan dobel.',
+                        'Laporan "${similarReports.first.title}" di ${similarReports.first.room} (${similarReports.first.code}) sedang berstatus ${similarReports.first.status.label}. Kamu bisa ikut mendukung tanpa membuat tiket baru.',
                         style: const TextStyle(fontSize: 12, color: AppTheme.textPrimary),
                       ),
                       const SizedBox(height: 8),
@@ -340,7 +266,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             widget.repository.supportExistingReport(similarReports.first.id);
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Dukungan kamu untuk ${similarReports.first.code} berhasil ditambahkan!'),
+                                content: Text('Dukungan kamu untuk ${similarReports.first.code} berhasil dicatat!'),
                               ),
                             );
                             if (Navigator.canPop(context)) Navigator.pop(context);
@@ -353,14 +279,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 const SizedBox(height: 16),
               ],
 
-              // Langkah 3: Detail Kerusakan & Foto
+              // 3. Detail Kerusakan
               const Text(
                 '3. Detail Kerusakan Fasilitas',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
               ),
               const SizedBox(height: 8),
 
-              // Judul Singkat
               TextFormField(
                 controller: _titleController,
                 decoration: const InputDecoration(
@@ -372,21 +297,20 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Deskripsi
               TextFormField(
                 controller: _descController,
                 maxLines: 3,
                 decoration: const InputDecoration(
                   labelText: 'Deskripsi Lengkap',
-                  hintText: 'Jelaskan letak persis kerusakan atau gejala yang dialami...',
+                  hintText: 'Jelaskan kronologi atau kondisi kerusakan yang dialami...',
                 ),
                 validator: (val) =>
                     (val == null || val.trim().isEmpty) ? 'Deskripsi kerusakan wajib diisi' : null,
               ),
               const SizedBox(height: 12),
 
-              // Prioritas Darurat / Tinggi / Sedang / Rendah
-              const Text('Estimasi Urgensi Kendala', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              // Tingkat Urgensi (Sesuai instruksi: tanpa estimasi waktu)
+              const Text('Tingkat Urgensi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               DropdownButtonFormField<ReportPriority>(
                 isExpanded: true,
@@ -413,7 +337,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Unggah Foto (Mock sesuai PRD maks 3 foto 5 MB)
+              // Lampirkan Foto
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -454,7 +378,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Tombol Kirim Laporan
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,

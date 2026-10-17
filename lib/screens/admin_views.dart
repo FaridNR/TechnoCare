@@ -18,7 +18,7 @@ class AdminDashboardScreen extends StatefulWidget {
 }
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
-  ReportStatus? _filterStatus = ReportStatus.dilaporkan; // Default fokus ke laporan masuk
+  ReportStatus? _filterStatus = ReportStatus.dilaporkan;
   String? _filterBuilding;
   ReportPriority? _filterPriority;
   String _searchQuery = '';
@@ -43,6 +43,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           return matchStatus && matchBuilding && matchPriority && matchSearch;
         }).toList();
 
+        final adminUser = widget.repository.currentUser;
+
         return Scaffold(
           appBar: AppBar(
             title: Column(
@@ -50,7 +52,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               children: [
                 const Text('Antrian Sarpras UM', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                 Text(
-                  '${widget.repository.adminName} • Unit Sarana & Prasarana',
+                  '${adminUser?.name ?? "Admin Sarpras"} • Unit Sarana & Prasarana',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSecondary.withValues(alpha: 0.9),
@@ -69,7 +71,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   controller: _searchController,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search, size: 20),
-                    hintText: 'Cari tiket, pelapor, atau lokasi...',
+                    hintText: 'Cari tiket, pelapor, atau ruangan...',
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
@@ -120,7 +122,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
 
-              // Filter Baris 2: Gedung & Prioritas
+              // Filter Baris 2: Gedung & Urgensi
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: Row(
@@ -135,8 +137,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           isDense: true,
                         ),
                         items: [
-                          const DropdownMenuItem(value: null, child: Text('Semua Gedung UM', overflow: TextOverflow.ellipsis)),
-                          ...FacilityMockData.universityLocations.keys.map(
+                          const DropdownMenuItem(value: null, child: Text('Semua Gedung', overflow: TextOverflow.ellipsis)),
+                          ...FacilityMockData.buildings.map(
                             (bldg) => DropdownMenuItem(value: bldg, child: Text(bldg, overflow: TextOverflow.ellipsis)),
                           ),
                         ],
@@ -145,7 +147,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                     const SizedBox(width: 8),
 
-                    // Filter Prioritas
+                    // Filter Urgensi Dropdown
                     Expanded(
                       child: DropdownButtonFormField<ReportPriority?>(
                         isExpanded: true,
@@ -155,7 +157,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           isDense: true,
                         ),
                         items: [
-                          const DropdownMenuItem(value: null, child: Text('Semua Prioritas', overflow: TextOverflow.ellipsis)),
+                          const DropdownMenuItem(value: null, child: Text('Semua Urgensi', overflow: TextOverflow.ellipsis)),
                           ...ReportPriority.values.map(
                             (p) => DropdownMenuItem(value: p, child: Text(p.label, overflow: TextOverflow.ellipsis)),
                           ),
@@ -385,7 +387,7 @@ class AdminStatsScreen extends StatelessWidget {
                       const Divider(height: 1, color: AppTheme.border),
                       const SizedBox(height: 12),
                       Text(
-                        'Target PRD Semester: Tingkat Kepuasan Mahasiswa ≥ 4.0 ★ (Tercapai)',
+                        'Target PRD: Tingkat Kepuasan Mahasiswa ≥ 4.0 ★ (Tercapai)',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -447,7 +449,7 @@ class AdminStatsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
 
-                // Distribusi Kerusakan per Gedung Kampus UM
+                // Kerusakan per 5 Gedung Resmi
                 const Text(
                   'Kerusakan per Gedung Kampus Universitas Mulia',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
@@ -457,7 +459,7 @@ class AdminStatsScreen extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
-                      children: FacilityMockData.universityLocations.keys.map((bldg) {
+                      children: FacilityMockData.buildings.map((bldg) {
                         final count = reports.where((r) => r.building == bldg).length;
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
@@ -559,7 +561,34 @@ class AdminMasterDataScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Kategori Fasilitas & SLA Standar',
+            '5 Gedung Resmi Universitas Mulia',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Ruangan dan area diinput secara fleksibel oleh pelapor.',
+            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          ...FacilityMockData.buildings.asMap().entries.map((entry) {
+            final index = entry.key + 1;
+            final bldg = entry.value;
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: AppTheme.primaryContainer,
+                  child: Text('$index', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                ),
+                title: Text(bldg, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                trailing: const Icon(Icons.check_circle_outline, color: AppTheme.primary, size: 20),
+              ),
+            );
+          }),
+          const SizedBox(height: 20),
+
+          const Text(
+            'Kategori Fasilitas Kampus',
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
@@ -569,64 +598,6 @@ class AdminMasterDataScreen extends StatelessWidget {
               child: ListTile(
                 leading: Icon(cat.icon, color: AppTheme.primary),
                 title: Text(cat.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'SLA: ${cat.defaultSla}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary),
-                  ),
-                ),
-              ),
-            );
-          }),
-          const SizedBox(height: 20),
-
-          const Text(
-            'Gedung & Ruangan Universitas Mulia',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          ...FacilityMockData.universityLocations.entries.map((entry) {
-            final building = entry.key;
-            final floors = entry.value;
-            return Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: ExpansionTile(
-                leading: const Icon(Icons.apartment, color: AppTheme.secondary),
-                title: Text(building, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: Text('${floors.length} Lantai terdaftar', style: const TextStyle(fontSize: 12)),
-                children: floors.entries.map((fEntry) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Lantai ${fEntry.key}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.primary),
-                        ),
-                        const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: fEntry.value.map((rm) {
-                            return Chip(
-                              label: Text(rm, style: const TextStyle(fontSize: 11)),
-                              backgroundColor: AppTheme.background,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                            );
-                          }).toList(),
-                        ),
-                        const Divider(height: 12, color: AppTheme.border),
-                      ],
-                    ),
-                  );
-                }).toList(),
               ),
             );
           }),

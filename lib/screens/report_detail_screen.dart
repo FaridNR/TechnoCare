@@ -459,7 +459,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
           orElse: () => reports.first,
         );
 
-        final isAdmin = widget.repository.currentRole == UserRole.adminSarpras;
+        final isAdmin = widget.repository.currentRole == UserRole.admin;
 
         return Scaffold(
           appBar: AppBar(
@@ -564,7 +564,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         _buildDetailRow(
                           icon: Icons.location_on_outlined,
                           label: 'Lokasi',
-                          value: '${report.building}, Lantai ${report.floor} - ${report.room}',
+                          value: '${report.building} - ${report.room}',
                         ),
                         const SizedBox(height: 8),
                         _buildDetailRow(
