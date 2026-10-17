@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
 
@@ -12,19 +13,58 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _usernameController = TextEditingController(text: '2411001');
-  final _passwordController = TextEditingController(text: '2411001');
+  late final TextEditingController _usernameController;
+  late final TextEditingController _passwordController;
   final _formKey = GlobalKey<FormState>();
 
   bool _obscurePassword = true;
+  bool _rememberLogin = false;
 
-  void _handleLogin() {
+  @override
+  void initState() {
+    super.initState();
+    _rememberLogin = widget.repository.isRememberLogin;
+    _usernameController = TextEditingController(
+      text: widget.repository.savedUsername ?? '',
+    );
+    _passwordController = TextEditingController(
+      text: widget.repository.savedPassword ?? '',
+    );
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final isRemembered = prefs.getBool('cc_remember_login') ?? false;
+      if (isRemembered && mounted) {
+        setState(() {
+          _rememberLogin = true;
+          _usernameController.text = prefs.getString('cc_saved_username') ?? '';
+          _passwordController.text = prefs.getString('cc_saved_password') ?? '';
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _handleLogin() async {
     if (_formKey.currentState!.validate()) {
       final username = _usernameController.text.trim();
       final password = _passwordController.text.trim();
 
-      final success = widget.repository.login(username, password);
-      if (!success) {
+      final success = await widget.repository.login(
+        username,
+        password,
+        rememberLogin: _rememberLogin,
+      );
+      if (!success && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             backgroundColor: AppTheme.urgentRed,
@@ -152,9 +192,42 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 12),
 
-                  // Tombol Masuk
+                  // Checkbox Ingat Login
+                  InkWell(
+                    onTap: () => setState(() => _rememberLogin = !_rememberLogin),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: Checkbox(
+                              value: _rememberLogin,
+                              activeColor: AppTheme.primary,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                              onChanged: (val) => setState(() => _rememberLogin = val ?? false),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Ingat Login',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Tombol Login
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primary,
@@ -163,7 +236,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     onPressed: _handleLogin,
                     child: const Text(
-                      'Masuk ke Sistem',
+                      'Login',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                   ),

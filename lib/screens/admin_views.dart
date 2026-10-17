@@ -619,14 +619,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                         color: AppTheme.primaryContainer,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: const Row(
+                                      child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(Icons.image, size: 12, color: AppTheme.primary),
-                                          SizedBox(width: 4),
-                                          Text(
-                                            'Foto bukti penanganan terlampir',
-                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                                          const Icon(Icons.image, size: 12, color: AppTheme.primary),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              'Foto bukti penanganan terlampir',
+                                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
                                         ],
                                       ),

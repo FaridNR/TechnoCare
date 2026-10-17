@@ -39,6 +39,12 @@ class _MainAuthGateState extends State<MainAuthGate> {
   final FacilityRepository _repository = FacilityRepository();
 
   @override
+  void initState() {
+    super.initState();
+    _repository.initPreferences();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _repository,

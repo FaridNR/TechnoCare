@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:campus_care/main.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('CampusCare UM Auth & Role navigation smoke test', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2.0;
@@ -10,38 +15,67 @@ void main() {
     await tester.pumpWidget(const CampusCareApp());
     await tester.pumpAndSettle();
 
-    // Default session sudah login sebagai Farid (Mahasiswa)
+    // 1. Verifikasi halaman awal adalah Halaman Login (bukan langsung dashboard)
     expect(find.text('CampusCare'), findsOneWidget);
+    expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
+    expect(find.text('Ingat Login'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+
+    // Toggle centang "Ingat Login"
+    await tester.tap(find.text('Ingat Login'));
+    await tester.pumpAndSettle();
+
+    // 2. Login sebagai Farid (Mahasiswa) via Quick Chip
+    await tester.tap(find.widgetWithText(ActionChip, 'Farid (2411001)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+
+    // Verifikasi masuk ke Beranda Mahasiswa
     expect(find.text('Farid Noor Rahman'), findsOneWidget);
     expect(find.text('Laporkan Kerusakan Fasilitas'), findsOneWidget);
+    expect(find.text('Transparansi Fasilitas Kampus UM'), findsOneWidget);
 
-    // Buka tab Panduan (Pastikan kontak cepat sarpras sudah dihapus)
+    // 3. Buka tab Laporan Mahasiswa & Uji Transparansi Laporan Seluruh Mahasiswa
+    await tester.tap(find.text('Laporan'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Laporan Saya'), findsWidgets);
+    expect(find.textContaining('Semua Mahasiswa'), findsWidgets);
+
+    // Beralih ke tab "Semua Mahasiswa" (Laporan Diproses, Diperbaiki, Selesai dari seluruh mahasiswa)
+    await tester.tap(find.textContaining('Semua Mahasiswa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Laporan Seluruh Mahasiswa'), findsOneWidget);
+    expect(find.textContaining('Transparansi kampus'), findsOneWidget);
+    expect(find.textContaining('Saya Juga Mengalami'), findsWidgets);
+
+    // 4. Buka tab Panduan (Pastikan alur 4 tahap tersedia dan kontak cepat sudah terhapus)
     await tester.tap(find.text('Panduan'));
     await tester.pumpAndSettle();
     expect(find.text('Alur Monitoring Fasilitas Kampus'), findsOneWidget);
-    expect(find.text('Posko Keamanan & Satpam UM'), findsNothing); // Kontak cepat telah dihapus
+    expect(find.text('Posko Keamanan & Satpam UM'), findsNothing);
 
-    // Buka tab Profil
+    // 5. Buka tab Profil
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
     expect(find.text('Ubah Password Akun'), findsOneWidget);
     expect(find.text('Password Saat Ini'), findsOneWidget);
 
-    // Logout
+    // 6. Logout untuk kembali ke Halaman Login
     await tester.tap(find.text('Keluar dari Akun (Logout)'));
     await tester.pumpAndSettle();
     expect(find.text('Konfirmasi Logout'), findsOneWidget);
     await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
 
-    // Verifikasi kembali ke Halaman Login
+    // Verifikasi kembali ke Halaman Login dengan tombol Login
     expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
-    expect(find.text('Masuk ke Sistem'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
 
-    // Login sebagai Admin Sarpras via Quick Chip (Satu Form Login Tunggal)
+    // 7. Login sebagai Admin Sarpras via Quick Chip
     await tester.tap(find.widgetWithText(ActionChip, 'Admin Sarpras'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Masuk ke Sistem'));
+    await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
 
     // Verifikasi Dashboard Admin
@@ -87,7 +121,33 @@ void main() {
     await tester.pumpWidget(const CampusCareApp());
     await tester.pumpAndSettle();
 
+    // Login screen di 320px
     expect(find.text('CampusCare'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+
+    // Pastikan chip terlihat pada scroll view lalu tap
+    final faridChip = find.widgetWithText(ActionChip, 'Farid (2411001)');
+    await tester.ensureVisible(faridChip);
+    await tester.pumpAndSettle();
+    await tester.tap(faridChip);
+    await tester.pumpAndSettle();
+
+    final loginBtn = find.widgetWithText(ElevatedButton, 'Login');
+    await tester.ensureVisible(loginBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(loginBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Farid Noor Rahman'), findsOneWidget);
+
+    // Buka tab laporan di 320px dan pastikan tidak overflow
+    await tester.tap(find.text('Laporan'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Semua Mahasiswa'), findsWidgets);
+
+    await tester.tap(find.textContaining('Semua Mahasiswa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Laporan Seluruh Mahasiswa'), findsOneWidget);
 
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

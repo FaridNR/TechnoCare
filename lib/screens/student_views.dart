@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/facility_mock_data.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
@@ -244,6 +245,77 @@ class StudentHomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 20),
+
+              // Transparansi Fasilitas Kampus UM (Laporan Mahasiswa Lain)
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Transparansi Fasilitas Kampus UM',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => onNavigateToTab(1),
+                    child: const Text('Buka Laporan'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Status Penanganan Seluruh Mahasiswa',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          _buildStatTile(
+                            label: 'Diproses',
+                            count: reports.where((r) => r.status == ReportStatus.diproses).length,
+                            color: ReportStatus.diproses.color,
+                            bg: ReportStatus.diproses.containerColor,
+                          ),
+                          const SizedBox(width: 8),
+                          _buildStatTile(
+                            label: 'Diperbaiki',
+                            count: reports.where((r) => r.status == ReportStatus.diperbaiki).length,
+                            color: ReportStatus.diperbaiki.color,
+                            bg: ReportStatus.diperbaiki.containerColor,
+                          ),
+                          const SizedBox(width: 8),
+                          _buildStatTile(
+                            label: 'Selesai',
+                            count: reports.where((r) => r.status == ReportStatus.selesai).length,
+                            color: ReportStatus.selesai.color,
+                            bg: ReportStatus.selesai.containerColor,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primary,
+                          side: const BorderSide(color: AppTheme.primary),
+                          minimumSize: const Size.fromHeight(40),
+                        ),
+                        icon: const Icon(Icons.travel_explore, size: 16),
+                        label: const Text(
+                          'Pantau Laporan Diproses, Diperbaiki & Selesai',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: () => onNavigateToTab(1),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 24),
 
               // Tingkat Urgensi Penanganan Sarpras (Tanpa Estimasi Waktu sesuai instruksi)
@@ -369,7 +441,7 @@ class StudentHomeScreen extends StatelessWidget {
 }
 
 // ==========================================
-// 2. DAFTAR LAPORAN SAYA (FR-03)
+// 2. DAFTAR LAPORAN MAHASISWA & TRANSPARANSI KAMPUS (FR-03 & TRANSPARANSI)
 // ==========================================
 class StudentReportsListScreen extends StatefulWidget {
   final FacilityRepository repository;
@@ -381,9 +453,17 @@ class StudentReportsListScreen extends StatefulWidget {
 }
 
 class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
+  int _selectedTab = 0; // 0: Laporan Saya, 1: Semua Mahasiswa (Diproses, Diperbaiki, Selesai)
   ReportStatus? _filterStatus;
+  String? _filterBuilding;
   String _searchQuery = '';
   final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -392,30 +472,191 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
       builder: (context, _) {
         final currentNim = widget.repository.currentUser?.nim ?? '';
         final allReports = widget.repository.reports;
-        final myReports = allReports.where((r) {
-          final isMine = r.reporterNim == currentNim;
-          final matchStatus = _filterStatus == null || r.status == _filterStatus;
-          final matchSearch = _searchQuery.isEmpty ||
-              r.code.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              r.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              r.room.toLowerCase().contains(_searchQuery.toLowerCase());
-          return isMine && matchStatus && matchSearch;
+
+        // Hitung jumlah laporan untuk badge tab
+        final myReportsCount = allReports.where((r) => r.reporterNim == currentNim).length;
+        final campusProcessedCount = allReports.where((r) {
+          return r.status == ReportStatus.diproses ||
+              r.status == ReportStatus.diperbaiki ||
+              r.status == ReportStatus.selesai;
+        }).length;
+
+        // Filter data sesuai tab yang dipilih
+        final displayedReports = allReports.where((r) {
+          if (_selectedTab == 0) {
+            // Tab 0: Laporan Saya
+            if (r.reporterNim != currentNim) return false;
+          } else {
+            // Tab 1: Semua Mahasiswa (Diproses, Diperbaiki, Selesai)
+            final isPublicStatus = r.status == ReportStatus.diproses ||
+                r.status == ReportStatus.diperbaiki ||
+                r.status == ReportStatus.selesai;
+            if (!isPublicStatus) return false;
+          }
+
+          // Filter status
+          if (_filterStatus != null && r.status != _filterStatus) {
+            return false;
+          }
+
+          // Filter gedung
+          if (_filterBuilding != null && r.building != _filterBuilding) {
+            return false;
+          }
+
+          // Filter pencarian
+          if (_searchQuery.isNotEmpty) {
+            final q = _searchQuery.toLowerCase();
+            final matchCode = r.code.toLowerCase().contains(q);
+            final matchTitle = r.title.toLowerCase().contains(q);
+            final matchRoom = r.room.toLowerCase().contains(q);
+            final matchBuilding = r.building.toLowerCase().contains(q);
+            final matchReporter = r.reporterName.toLowerCase().contains(q);
+            if (!matchCode && !matchTitle && !matchRoom && !matchBuilding && !matchReporter) {
+              return false;
+            }
+          }
+
+          return true;
         }).toList();
+
+        // Status yang dapat difilter pada tab saat ini
+        final availableStatusFilters = _selectedTab == 0
+            ? ReportStatus.values
+            : [ReportStatus.diproses, ReportStatus.diperbaiki, ReportStatus.selesai];
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Laporan Saya'),
+            title: Text(_selectedTab == 0 ? 'Laporan Saya' : 'Laporan Seluruh Mahasiswa'),
           ),
           body: Column(
             children: [
+              // Segmented Switch Tab: Laporan Saya vs Semua Mahasiswa
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() {
+                          _selectedTab = 0;
+                          _filterStatus = null;
+                          _filterBuilding = null;
+                        }),
+                        borderRadius: BorderRadius.circular(9),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _selectedTab == 0 ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: _selectedTab == 0
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.06),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 2),
+                                    )
+                                  ]
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Laporan Saya ($myReportsCount)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _selectedTab == 0 ? FontWeight.bold : FontWeight.w600,
+                              color: _selectedTab == 0 ? AppTheme.primary : AppTheme.textSecondary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() {
+                          _selectedTab = 1;
+                          _filterStatus = null;
+                          _filterBuilding = null;
+                        }),
+                        borderRadius: BorderRadius.circular(9),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _selectedTab == 1 ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: _selectedTab == 1
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.06),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 2),
+                                    )
+                                  ]
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Semua Mahasiswa ($campusProcessedCount)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _selectedTab == 1 ? FontWeight.bold : FontWeight.w600,
+                              color: _selectedTab == 1 ? AppTheme.primary : AppTheme.textSecondary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Banner Informasi Transparansi jika pada Tab Semua Mahasiswa
+              if (_selectedTab == 1) ...[
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.visibility_outlined, size: 16, color: AppTheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Transparansi kampus: Menampilkan laporan berstatus Diproses, Diperbaiki, dan Selesai dari seluruh mahasiswa.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textPrimary.withValues(alpha: 0.9),
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               // Search Bar
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search, size: 20),
-                    hintText: 'Cari kode laporan, judul, atau ruangan...',
+                    hintText: _selectedTab == 0
+                        ? 'Cari kode laporan, judul, atau ruangan...'
+                        : 'Cari kode, nama pelapor, gedung, atau ruangan...',
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
@@ -434,16 +675,16 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
               // Filter Status Chips
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                 child: Row(
                   children: [
                     ChoiceChip(
-                      label: const Text('Semua Status'),
+                      label: Text(_selectedTab == 0 ? 'Semua Status' : 'Semua (Diproses/Diperbaiki/Selesai)'),
                       selected: _filterStatus == null,
                       onSelected: (_) => setState(() => _filterStatus = null),
                     ),
                     const SizedBox(width: 8),
-                    ...ReportStatus.values.map((st) {
+                    ...availableStatusFilters.map((st) {
                       final isSelected = _filterStatus == st;
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -464,11 +705,48 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                   ],
                 ),
               ),
-              const Divider(height: 16, color: AppTheme.border),
+
+              // Filter Gedung jika pada Tab Semua Mahasiswa
+              if (_selectedTab == 1) ...[
+                const SizedBox(height: 4),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Semua Gedung'),
+                        selected: _filterBuilding == null,
+                        onSelected: (_) => setState(() => _filterBuilding = null),
+                      ),
+                      const SizedBox(width: 8),
+                      ...FacilityMockData.buildings.map((bldg) {
+                        final isSelected = _filterBuilding == bldg;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(bldg),
+                            selected: isSelected,
+                            selectedColor: AppTheme.primaryContainer,
+                            labelStyle: TextStyle(
+                              color: isSelected ? AppTheme.primary : AppTheme.textSecondary,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                            ),
+                            onSelected: (val) => setState(() {
+                              _filterBuilding = val ? bldg : null;
+                            }),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
+              const Divider(height: 14, color: AppTheme.border),
 
               // Daftar Laporan
               Expanded(
-                child: myReports.isEmpty
+                child: displayedReports.isEmpty
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
@@ -477,14 +755,17 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                             children: [
                               Icon(Icons.inbox_outlined, size: 48, color: AppTheme.textSecondary.withValues(alpha: 0.5)),
                               const SizedBox(height: 12),
-                              const Text(
-                                'Tidak Ada Laporan yang Cocok',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                              Text(
+                                _selectedTab == 0
+                                    ? 'Tidak Ada Laporan Saya yang Cocok'
+                                    : 'Tidak Ada Laporan Mahasiswa yang Cocok',
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                               ),
                               const SizedBox(height: 4),
                               const Text(
-                                'Coba sesuaikan filter atau kata kunci pencarian.',
+                                'Coba sesuaikan filter status, gedung, atau kata kunci pencarian.',
                                 style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                textAlign: TextAlign.center,
                               ),
                             ],
                           ),
@@ -492,10 +773,10 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
-                        itemCount: myReports.length,
+                        itemCount: displayedReports.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, idx) {
-                          final report = myReports[idx];
+                          final report = displayedReports[idx];
                           return Card(
                             child: InkWell(
                               onTap: () {
@@ -517,6 +798,23 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                                   children: [
                                     Row(
                                       children: [
+                                        // Prioritas Pill
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: report.priority.color.withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            report.priority.label,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: report.priority.color,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
                                             report.code,
@@ -590,6 +888,161 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                                         ),
                                       ],
                                     ),
+
+                                    // Info Pelapor Mahasiswa jika pada Tab Semua Mahasiswa
+                                    if (_selectedTab == 1) ...[
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.school_outlined, size: 13, color: AppTheme.primary),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              'Pelapor: ${report.reporterName} (${report.reporterNim})',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppTheme.textPrimary,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+
+                                    // Teknisi yang ditugaskan jika ada
+                                    if (report.assignedTechnician != null) ...[
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.handyman_outlined, size: 13, color: AppTheme.secondary),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              'Teknisi: ${report.assignedTechnician}',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppTheme.secondary,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+
+                                    // Badge Foto Bukti Perbaikan jika ada
+                                    if (report.proofPhotos.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primaryContainer,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(Icons.check_circle_outline, size: 12, color: AppTheme.primary),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                'Foto bukti penanganan terlampir',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: AppTheme.primary,
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+
+                                    // Ulasan Rating jika sudah Selesai
+                                    if (report.status == ReportStatus.selesai && report.rating != null) ...[
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: List.generate(
+                                              5,
+                                              (starIdx) => Icon(
+                                                starIdx < (report.rating ?? 0) ? Icons.star : Icons.star_border,
+                                                size: 14,
+                                                color: Colors.amber,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'Rating: ${report.rating}/5',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppTheme.textSecondary,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+
+                                    // Tombol Dukungan Saya Juga Mengalami pada Tab Semua Mahasiswa
+                                    if (_selectedTab == 1 && report.status != ReportStatus.selesai) ...[
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: AppTheme.accent,
+                                                side: const BorderSide(color: AppTheme.accent),
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                visualDensity: VisualDensity.compact,
+                                              ),
+                                              icon: const Icon(Icons.thumb_up_alt_outlined, size: 14),
+                                              label: Text(
+                                                'Saya Juga Mengalami (${report.meTooCount})',
+                                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              onPressed: () {
+                                                widget.repository.supportExistingReport(report.id);
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text('Dukungan kamu untuk ${report.code} berhasil ditambahkan!'),
+                                                    duration: const Duration(seconds: 2),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          TextButton(
+                                            onPressed: () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) => ReportDetailScreen(
+                                                    reportId: report.id,
+                                                    repository: widget.repository,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            child: const Text('Detail', style: TextStyle(fontSize: 12)),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/facility_mock_data.dart';
 import '../models/facility_models.dart';
 
@@ -8,30 +9,60 @@ class FacilityRepository extends ChangeNotifier {
   final List<InAppNotification> _notifications = [];
 
   AppUser? _currentUser;
+  bool _isRememberLogin = false;
+  String? _savedUsername;
+  String? _savedPassword;
 
   FacilityRepository() {
     _users.addAll(FacilityMockData.initialUsers());
     _reports.addAll(FacilityMockData.initialReports());
     _notifications.addAll(FacilityMockData.initialNotifications());
-    // Default session: langsung login sebagai Farid (Mahasiswa) untuk kenyamanan awal
-    _currentUser = _users.firstWhere((u) => u.username == '2411001');
+    // Aplikasi selalu mulai dari halaman Login terlebih dahulu
+    _currentUser = null;
   }
 
   AppUser? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
   UserRole get currentRole => _currentUser?.role ?? UserRole.mahasiswa;
 
+  bool get isRememberLogin => _isRememberLogin;
+  String? get savedUsername => _savedUsername;
+  String? get savedPassword => _savedPassword;
+
   List<AppUser> get allUsers => List.unmodifiable(_users);
   List<AppUser> get students => List.unmodifiable(_users.where((u) => u.isMahasiswa).toList());
   List<FacilityReport> get reports => List.unmodifiable(_reports);
   List<InAppNotification> get notifications => List.unmodifiable(_notifications);
+
+  /// Semua laporan dari semua mahasiswa yang berstatus Diproses, Diperbaiki, atau Selesai
+  List<FacilityReport> get allCampusProcessedReports {
+    return _reports.where((r) {
+      return r.status == ReportStatus.diproses ||
+          r.status == ReportStatus.diperbaiki ||
+          r.status == ReportStatus.selesai;
+    }).toList();
+  }
 
   int get unreadNotificationCount => _notifications.where((n) => !n.isRead).length;
 
   // ==========================================
   // AUTENTIKASI & PASSWORD
   // ==========================================
-  bool login(String username, String password) {
+  Future<void> initPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _isRememberLogin = prefs.getBool('cc_remember_login') ?? false;
+      _savedUsername = prefs.getString('cc_saved_username');
+      _savedPassword = prefs.getString('cc_saved_password');
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<bool> login(
+    String username,
+    String password, {
+    bool rememberLogin = false,
+  }) async {
     final cleanUsername = username.trim().toLowerCase();
     final cleanPassword = password.trim();
 
@@ -40,6 +71,25 @@ class FacilityRepository extends ChangeNotifier {
         (u) => u.username.toLowerCase() == cleanUsername && u.password == cleanPassword,
       );
       _currentUser = user;
+      _isRememberLogin = rememberLogin;
+
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (rememberLogin) {
+          await prefs.setBool('cc_remember_login', true);
+          await prefs.setString('cc_saved_username', username.trim());
+          await prefs.setString('cc_saved_password', password.trim());
+          _savedUsername = username.trim();
+          _savedPassword = password.trim();
+        } else {
+          await prefs.remove('cc_remember_login');
+          await prefs.remove('cc_saved_username');
+          await prefs.remove('cc_saved_password');
+          _savedUsername = null;
+          _savedPassword = null;
+        }
+      } catch (_) {}
+
       notifyListeners();
       return true;
     } catch (_) {
