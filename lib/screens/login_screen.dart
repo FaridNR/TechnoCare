@@ -17,7 +17,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
 
   bool _obscurePassword = true;
-  bool _isAdminMode = false;
 
   void _handleLogin() {
     if (_formKey.currentState!.validate()) {
@@ -27,23 +26,20 @@ class _LoginScreenState extends State<LoginScreen> {
       final success = widget.repository.login(username, password);
       if (!success) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             backgroundColor: AppTheme.urgentRed,
             content: Text(
-              _isAdminMode
-                  ? 'Login Admin gagal. Periksa username dan password.'
-                  : 'NIM atau password salah. Password awal default adalah NIM kamu.',
+              'NIM / Username atau password salah. Periksa kembali akun kamu.',
             ),
-            duration: const Duration(seconds: 3),
+            duration: Duration(seconds: 3),
           ),
         );
       }
     }
   }
 
-  void _fillAccount(String user, String pass, bool isAdmin) {
+  void _fillAccount(String user, String pass) {
     setState(() {
-      _isAdminMode = isAdmin;
       _usernameController.text = user;
       _passwordController.text = pass;
     });
@@ -64,8 +60,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   // Logo Universitas Mulia
                   Container(
-                    width: 100,
-                    height: 100,
+                    width: 96,
+                    height: 96,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       boxShadow: [
@@ -106,98 +102,26 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: AppTheme.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 28),
 
-                  // Toggle Peran: Mahasiswa / Admin
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppTheme.background,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              setState(() {
-                                _isAdminMode = false;
-                                _usernameController.text = '2411001';
-                                _passwordController.text = '2411001';
-                              });
-                            },
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: !_isAdminMode ? AppTheme.primary : Colors.transparent,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                'Mahasiswa',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: !_isAdminMode ? Colors.white : AppTheme.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              setState(() {
-                                _isAdminMode = true;
-                                _usernameController.text = 'admin';
-                                _passwordController.text = 'admin';
-                              });
-                            },
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: _isAdminMode ? AppTheme.secondary : Colors.transparent,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                'Admin Sarpras',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: _isAdminMode ? Colors.white : AppTheme.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Input Username / NIM
+                  // Form Input Tunggal
                   TextFormField(
                     controller: _usernameController,
-                    keyboardType: _isAdminMode ? TextInputType.text : TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: _isAdminMode ? 'Username Admin' : 'NIM Mahasiswa',
-                      hintText: _isAdminMode ? 'admin' : 'Contoh: 2411001',
-                      prefixIcon: const Icon(Icons.person_outline, size: 20),
+                    decoration: const InputDecoration(
+                      labelText: 'NIM / Username',
+                      hintText: 'NIM mahasiswa atau username admin',
+                      prefixIcon: Icon(Icons.person_outline, size: 20),
                     ),
                     validator: (val) =>
-                        (val == null || val.trim().isEmpty) ? 'Username / NIM wajib diisi' : null,
+                        (val == null || val.trim().isEmpty) ? 'NIM atau Username wajib diisi' : null,
                   ),
                   const SizedBox(height: 14),
 
-                  // Input Password
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
                     decoration: InputDecoration(
-                      labelText: _isAdminMode ? 'Password Admin' : 'Password (Default: NIM)',
+                      labelText: 'Password',
                       hintText: 'Masukkan password kamu',
                       prefixIcon: const Icon(Icons.lock_outline, size: 20),
                       suffixIcon: IconButton(
@@ -208,46 +132,46 @@ class _LoginScreenState extends State<LoginScreen> {
                     validator: (val) =>
                         (val == null || val.trim().isEmpty) ? 'Password wajib diisi' : null,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
 
-                  // Info Default Login
+                  // Info Akun
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(Icons.info_outline, size: 14, color: AppTheme.textSecondary.withValues(alpha: 0.8)),
                       const SizedBox(width: 6),
-                      Expanded(
+                      const Expanded(
                         child: Text(
-                          _isAdminMode
-                              ? 'Admin: Username "admin", Password "admin".'
-                              : 'Mahasiswa: Gunakan NIM sebagai username & password default.',
+                          'Mahasiswa login menggunakan NIM (password awal: NIM). Admin login menggunakan akun sarpras.',
                           style: TextStyle(
                             fontSize: 11,
-                            color: AppTheme.textSecondary.withValues(alpha: 0.9),
+                            color: AppTheme.textSecondary,
+                            height: 1.3,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 22),
 
                   // Tombol Masuk
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _isAdminMode ? AppTheme.secondary : AppTheme.primary,
+                      backgroundColor: AppTheme.primary,
                       foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(48),
                     ),
                     onPressed: _handleLogin,
-                    child: Text(
-                      _isAdminMode ? 'Masuk Sebagai Admin Sarpras' : 'Masuk Sebagai Mahasiswa',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    child: const Text(
+                      'Masuk ke Sistem',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                   ),
                   const SizedBox(height: 24),
 
-                  // Pilihan Akun Cepat (Quick Demo Chips)
+                  // Quick Demo Chips
                   const Text(
-                    'Pilih Akun Demo Cepat:',
+                    'Pilih Akun Uji Coba Cepat:',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
                   ),
                   const SizedBox(height: 8),
@@ -259,17 +183,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ActionChip(
                         avatar: const Icon(Icons.school, size: 14, color: AppTheme.primary),
                         label: const Text('Farid (2411001)', style: TextStyle(fontSize: 11)),
-                        onPressed: () => _fillAccount('2411001', '2411001', false),
+                        onPressed: () => _fillAccount('2411001', '2411001'),
                       ),
                       ActionChip(
                         avatar: const Icon(Icons.school, size: 14, color: AppTheme.primary),
                         label: const Text('Reva (2411003)', style: TextStyle(fontSize: 11)),
-                        onPressed: () => _fillAccount('2411003', '2411003', false),
+                        onPressed: () => _fillAccount('2411003', '2411003'),
                       ),
                       ActionChip(
                         avatar: const Icon(Icons.admin_panel_settings, size: 14, color: AppTheme.secondary),
                         label: const Text('Admin Sarpras', style: TextStyle(fontSize: 11)),
-                        onPressed: () => _fillAccount('admin', 'admin', true),
+                        onPressed: () => _fillAccount('admin', 'admin'),
                       ),
                     ],
                   ),

@@ -36,16 +36,25 @@ void main() {
 
     // Verifikasi kembali ke Halaman Login
     expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
-    expect(find.text('Masuk Sebagai Mahasiswa'), findsOneWidget);
+    expect(find.text('Masuk ke Sistem'), findsOneWidget);
 
-    // Login sebagai Admin Sarpras via Quick Chip
+    // Login sebagai Admin Sarpras via Quick Chip (Satu Form Login Tunggal)
     await tester.tap(find.widgetWithText(ActionChip, 'Admin Sarpras'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Masuk Sebagai Admin Sarpras'));
+    await tester.tap(find.text('Masuk ke Sistem'));
     await tester.pumpAndSettle();
 
     // Verifikasi Dashboard Admin
     expect(find.text('Antrian Sarpras UM'), findsOneWidget);
+    expect(find.text('Perbarui Status'), findsWidgets);
+
+    // Buka Modal Perbarui Status langsung dari Antrian Admin
+    await tester.tap(find.text('Perbarui Status').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih Status Baru'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
     expect(find.text('Mahasiswa'), findsOneWidget);
     expect(find.text('Statistik'), findsOneWidget);
     expect(find.text('Gedung'), findsOneWidget);

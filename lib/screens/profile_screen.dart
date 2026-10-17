@@ -117,13 +117,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           height: 64,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(color: AppTheme.border, width: 2),
+                            color: user.isMahasiswa
+                                ? AppTheme.primaryContainer
+                                : AppTheme.secondary.withValues(alpha: 0.15),
+                            border: Border.all(
+                              color: user.isMahasiswa
+                                  ? AppTheme.primary.withValues(alpha: 0.3)
+                                  : AppTheme.secondary.withValues(alpha: 0.3),
+                              width: 2,
+                            ),
                           ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/images/logo_mulia.png',
-                              fit: BoxFit.cover,
-                              errorBuilder: (ctx, err, stack) => const Icon(Icons.person, size: 36, color: AppTheme.primary),
+                          child: Center(
+                            child: Icon(
+                              user.isMahasiswa ? Icons.person : Icons.admin_panel_settings,
+                              size: 36,
+                              color: user.isMahasiswa ? AppTheme.primary : AppTheme.secondary,
                             ),
                           ),
                         ),

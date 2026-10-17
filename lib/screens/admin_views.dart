@@ -24,6 +24,320 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String _searchQuery = '';
   final _searchController = TextEditingController();
 
+  void _showStatusUpdateModal(FacilityReport report) {
+    final noteController = TextEditingController();
+    final technicianController = TextEditingController(text: report.assignedTechnician ?? '');
+    ReportStatus? selectedStatus;
+    ReportPriority selectedPriority = report.priority;
+    bool hasProofPhoto = false;
+
+    // Menentukan opsi status berikutnya yang valid sesuai PRD
+    List<ReportStatus> availableNextStatuses = [];
+    if (report.status == ReportStatus.dilaporkan) {
+      availableNextStatuses = [ReportStatus.diproses, ReportStatus.ditolak];
+      selectedStatus = ReportStatus.diproses;
+    } else if (report.status == ReportStatus.diproses) {
+      availableNextStatuses = [ReportStatus.diperbaiki, ReportStatus.ditolak];
+      selectedStatus = ReportStatus.diperbaiki;
+    } else if (report.status == ReportStatus.diperbaiki) {
+      availableNextStatuses = [ReportStatus.selesai, ReportStatus.diproses];
+      selectedStatus = ReportStatus.selesai;
+    } else {
+      availableNextStatuses = [ReportStatus.diproses, ReportStatus.diperbaiki];
+      selectedStatus = ReportStatus.diproses;
+    }
+
+    final formKey = GlobalKey<FormState>();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final isProofNeeded = selectedStatus == ReportStatus.diperbaiki || selectedStatus == ReportStatus.selesai;
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+              ),
+              child: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header Modal
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Perbarui Status: ${report.code}',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  '${report.building} - ${report.room}',
+                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              if (Navigator.canPop(sheetCtx)) Navigator.pop(sheetCtx);
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Pilihan Status Berikutnya
+                      const Text(
+                        'Pilih Status Baru',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        children: availableNextStatuses.map((st) {
+                          final isSelected = selectedStatus == st;
+                          return ChoiceChip(
+                            label: Text(st.label),
+                            selected: isSelected,
+                            selectedColor: st.containerColor,
+                            labelStyle: TextStyle(
+                              color: isSelected ? st.color : AppTheme.textSecondary,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                            ),
+                            onSelected: (val) {
+                              if (val) {
+                                setSheetState(() => selectedStatus = st);
+                              }
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Jika status Diproses: Atur teknisi & urgensi
+                      if (selectedStatus == ReportStatus.diproses) ...[
+                        const Text(
+                          'Tingkat Urgensi Penanganan',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<ReportPriority>(
+                          isExpanded: true,
+                          initialValue: selectedPriority,
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          ),
+                          items: ReportPriority.values.map((p) {
+                            return DropdownMenuItem(
+                              value: p,
+                              child: Row(
+                                children: [
+                                  Container(width: 8, height: 8, decoration: BoxDecoration(color: p.color, shape: BoxShape.circle)),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: Text(p.label, overflow: TextOverflow.ellipsis)),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) setSheetState(() => selectedPriority = val);
+                          },
+                        ),
+                        const SizedBox(height: 12),
+
+                        const Text(
+                          'Tugaskan ke Teknisi',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          controller: technicianController,
+                          decoration: const InputDecoration(
+                            hintText: 'Contoh: Pak Bambang (HVAC) / Mas Hendra (AV)',
+                          ),
+                          validator: (val) =>
+                              (val == null || val.trim().isEmpty) ? 'Nama teknisi wajib diisi' : null,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Upload Foto Bukti Selesai Ditindaklanjuti
+                      if (isProofNeeded) ...[
+                        const Text(
+                          'Upload Foto Bukti Selesai Ditindaklanjuti',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: hasProofPhoto ? AppTheme.primaryContainer.withValues(alpha: 0.5) : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: hasProofPhoto ? AppTheme.primary : AppTheme.border,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: hasProofPhoto
+                                      ? Image.asset(
+                                          'assets/images/logo_mulia.png',
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (ctx, err, stack) => const Icon(Icons.check, color: AppTheme.primary),
+                                        )
+                                      : const Icon(Icons.add_a_photo_outlined, color: AppTheme.primary),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      hasProofPhoto
+                                          ? 'Foto Bukti Hasil Perbaikan Siap'
+                                          : 'Lampirkan Foto Bukti Lapangan',
+                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                                    ),
+                                    Text(
+                                      hasProofPhoto
+                                          ? 'bukti_penanganan_${report.code}.jpg (Terverifikasi)'
+                                          : 'Ambil foto dari kamera atau pilih file galeri',
+                                      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: hasProofPhoto ? AppTheme.urgentRed : AppTheme.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  minimumSize: Size.zero,
+                                ),
+                                onPressed: () {
+                                  setSheetState(() => hasProofPhoto = !hasProofPhoto);
+                                },
+                                child: Text(hasProofPhoto ? 'Hapus' : 'Upload'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Catatan Penanganan
+                      Text(
+                        selectedStatus == ReportStatus.diperbaiki
+                            ? 'Catatan Tindakan Perbaikan (Wajib)'
+                            : (selectedStatus == ReportStatus.ditolak
+                                ? 'Alasan Penolakan (Wajib)'
+                                : 'Catatan / Instruksi Pengerjaan (Opsional)'),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: noteController,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          hintText: selectedStatus == ReportStatus.diperbaiki
+                              ? 'Tuliskan rincian perbaikan yang telah selesai dilakukan...'
+                              : (selectedStatus == ReportStatus.ditolak
+                                  ? 'Tuliskan alasan penolakan laporan...'
+                                  : 'Tambahkan instruksi teknisi atau estimasi pengerjaan...'),
+                        ),
+                        validator: (val) {
+                          if (selectedStatus == ReportStatus.diperbaiki || selectedStatus == ReportStatus.ditolak) {
+                            if (val == null || val.trim().isEmpty) {
+                              return 'Catatan tindakan wajib diisi sesuai prosedur';
+                            }
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 18),
+
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: selectedStatus?.color ?? AppTheme.primary,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        onPressed: () {
+                          if (formKey.currentState!.validate() && selectedStatus != null) {
+                            final proofUrl = hasProofPhoto
+                                ? 'assets/images/bukti_${report.code}.jpg'
+                                : null;
+
+                            widget.repository.updateReportStatus(
+                              reportId: report.id,
+                              nextStatus: selectedStatus!,
+                              note: noteController.text.trim().isEmpty
+                                  ? 'Status diperbarui menjadi ${selectedStatus!.label}'
+                                  : noteController.text.trim(),
+                              assignedTechnician: technicianController.text.trim(),
+                              priority: selectedPriority,
+                              proofPhotoUrl: proofUrl,
+                            );
+
+                            if (Navigator.canPop(sheetCtx)) Navigator.pop(sheetCtx);
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: AppTheme.primary,
+                                content: Text('Status tiket ${report.code} berhasil diperbarui ke ${selectedStatus!.label}!'),
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                          }
+                        },
+                        child: Text(
+                          'Simpan Pembaruan Status ke ${selectedStatus?.label ?? ""}',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -202,116 +516,167 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         itemBuilder: (context, idx) {
                           final report = filteredReports[idx];
                           return Card(
-                            child: InkWell(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => ReportDetailScreen(
-                                      reportId: report.id,
-                                      repository: widget.repository,
-                                    ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      // Prioritas Pill
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: report.priority.color.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          report.priority.label,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: report.priority.color,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          report.code,
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                        ),
+                                      ),
+                                      // Status Badge
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: report.status.containerColor,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          report.status.label,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: report.status.color,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(16),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    report.title,
+                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    report.description,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.place_outlined, size: 13, color: AppTheme.textSecondary),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          report.locationString,
+                                          style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        'Pelapor: ${report.reporterName.split(" ").first}',
+                                        style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+                                      ),
+                                    ],
+                                  ),
+                                  if (report.assignedTechnician != null) ...[
+                                    const SizedBox(height: 6),
                                     Row(
                                       children: [
-                                        // Prioritas Pill
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: report.priority.color.withValues(alpha: 0.12),
-                                            borderRadius: BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            report.priority.label,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: report.priority.color,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            report.code,
-                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                          ),
-                                        ),
-                                        // Status Badge
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: report.status.containerColor,
-                                            borderRadius: BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            report.status.label,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: report.status.color,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      report.title,
-                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      report.description,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.place_outlined, size: 13, color: AppTheme.textSecondary),
+                                        const Icon(Icons.handyman_outlined, size: 13, color: AppTheme.primary),
                                         const SizedBox(width: 4),
                                         Expanded(
                                           child: Text(
-                                            report.locationString,
-                                            style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                            'Teknisi: ${report.assignedTechnician}',
+                                            style: const TextStyle(fontSize: 11, color: AppTheme.primary, fontWeight: FontWeight.w600),
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'Pelapor: ${report.reporterName.split(" ").first}',
-                                          style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
-                                        ),
                                       ],
                                     ),
-                                    if (report.assignedTechnician != null) ...[
-                                      const SizedBox(height: 6),
-                                      Row(
+                                  ],
+                                  if (report.proofPhotos.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.primaryContainer,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const Icon(Icons.handyman_outlined, size: 13, color: AppTheme.primary),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              'Teknisi: ${report.assignedTechnician}',
-                                              style: const TextStyle(fontSize: 11, color: AppTheme.primary, fontWeight: FontWeight.w600),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                          Icon(Icons.image, size: 12, color: AppTheme.primary),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Foto bukti penanganan terlampir',
+                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary),
                                           ),
                                         ],
                                       ),
-                                    ],
+                                    ),
                                   ],
-                                ),
+                                  const SizedBox(height: 12),
+
+                                  // Tombol Perbarui Status & Detail Tiket
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: AppTheme.secondary,
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                            visualDensity: VisualDensity.compact,
+                                          ),
+                                          icon: const Icon(Icons.edit_note, size: 18),
+                                          label: const Text(
+                                            'Perbarui Status',
+                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                          ),
+                                          onPressed: () => _showStatusUpdateModal(report),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: AppTheme.textPrimary,
+                                          side: const BorderSide(color: AppTheme.border),
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => ReportDetailScreen(
+                                                reportId: report.id,
+                                                repository: widget.repository,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        child: const Text('Detail', style: TextStyle(fontSize: 12)),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           );
@@ -386,7 +751,7 @@ class AdminStatsScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                       const Divider(height: 1, color: AppTheme.border),
                       const SizedBox(height: 12),
-                      Text(
+                      const Text(
                         'Target PRD: Tingkat Kepuasan Mahasiswa ≥ 4.0 ★ (Tercapai)',
                         style: TextStyle(
                           fontSize: 12,

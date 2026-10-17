@@ -177,44 +177,77 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         const SizedBox(height: 12),
                       ],
 
-                      // Jika transisi ke Diperbaiki: Opsi unggah foto bukti perbaikan
-                      if (selectedStatus == ReportStatus.diperbaiki) ...[
+                      // Jika transisi ke Diperbaiki / Selesai: Upload foto bukti selesai ditindaklanjuti
+                      if (selectedStatus == ReportStatus.diperbaiki || selectedStatus == ReportStatus.selesai) ...[
+                        const Text(
+                          'Upload Foto Bukti Selesai Ditindaklanjuti',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: AppTheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(10),
+                            color: addProofPhoto
+                                ? AppTheme.primaryContainer.withValues(alpha: 0.5)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: addProofPhoto ? AppTheme.primary : AppTheme.border,
+                              width: 1.5,
+                            ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.camera_alt_outlined, color: AppTheme.primary),
-                              const SizedBox(width: 10),
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: addProofPhoto
+                                      ? Image.asset(
+                                          'assets/images/logo_mulia.png',
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (ctx, err, stack) =>
+                                              const Icon(Icons.check, color: AppTheme.primary),
+                                        )
+                                      : const Icon(Icons.add_a_photo_outlined, color: AppTheme.primary),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'Lampirkan Bukti Foto Perbaikan',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppTheme.textPrimary,
-                                      ),
+                                    Text(
+                                      addProofPhoto
+                                          ? 'Foto Bukti Pekerjaan Siap'
+                                          : 'Lampirkan Foto Bukti Lapangan',
+                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                                     ),
                                     Text(
                                       addProofPhoto
-                                          ? 'Foto bukti perbaikan terlampir (1 file)'
-                                          : 'Disarankan menyertakan foto hasil pekerjaan',
+                                          ? 'bukti_penanganan_${report.code}.jpg'
+                                          : 'Ambil foto kamera atau pilih file galeri',
                                       style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                                     ),
                                   ],
                                 ),
                               ),
-                              TextButton(
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: addProofPhoto ? AppTheme.urgentRed : AppTheme.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  minimumSize: Size.zero,
+                                ),
                                 onPressed: () {
                                   setSheetState(() => addProofPhoto = !addProofPhoto);
                                 },
-                                child: Text(addProofPhoto ? 'Hapus' : 'Unggah'),
+                                child: Text(addProofPhoto ? 'Hapus' : 'Upload'),
                               ),
                             ],
                           ),
@@ -592,6 +625,99 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+
+                // Foto Bukti Selesai Ditindaklanjuti
+                if (report.proofPhotos.isNotEmpty) ...[
+                  Card(
+                    color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.verified, color: AppTheme.primary, size: 18),
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'Foto Bukti Selesai Ditindaklanjuti',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Terverifikasi Sarpras',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              height: 160,
+                              width: double.infinity,
+                              color: AppTheme.primaryContainer.withValues(alpha: 0.3),
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Image.asset(
+                                    'assets/images/logo_mulia.png',
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (ctx, err, stack) =>
+                                        const Icon(Icons.image, size: 48, color: AppTheme.primary),
+                                  ),
+                                  Positioned(
+                                    bottom: 8,
+                                    right: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.7),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Dokumentasi Fisik Lapangan',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // Rating & Ulasan Jika Ada
                 if (report.rating != null) ...[
