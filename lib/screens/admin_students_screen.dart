@@ -273,50 +273,61 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
           ),
           body: Column(
             children: [
-              // Search Bar
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    hintText: 'Cari nama, NIM, kelas, atau prodi...',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                  ),
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+              // Sticky Header Bar Pencarian & Info Mahasiswa (Standby saat scroll)
+              Container(
+                decoration: const BoxDecoration(
+                  color: AppTheme.surface,
+                  border: Border(bottom: BorderSide(color: AppTheme.border, width: 1)),
                 ),
-              ),
-
-              // Header Jumlah
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Total: ${students.length} Mahasiswa',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
-                        overflow: TextOverflow.ellipsis,
+                    // Search Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          hintText: 'Cari nama, NIM, kelas, atau prodi...',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (val) => setState(() => _searchQuery = val.trim()),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Password Default = NIM',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.primary),
+
+                    // Header Jumlah
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Total: ${students.length} Mahasiswa',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Password Default = NIM',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
 
               // List Mahasiswa
               Expanded(
@@ -328,6 +339,9 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                         ),
                       )
                     : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
                         padding: const EdgeInsets.all(16),
                         itemCount: students.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),

@@ -378,111 +378,123 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
           body: Column(
             children: [
-              // Search Bar
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    hintText: 'Cari tiket, pelapor, atau ruangan...',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                  ),
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+              // Sticky Header Bar Filter & Pencarian (Tetap Standby saat scroll)
+              Container(
+                decoration: const BoxDecoration(
+                  color: AppTheme.surface,
+                  border: Border(bottom: BorderSide(color: AppTheme.border, width: 1)),
                 ),
-              ),
-
-              // Filter Baris 1: Status Laporan
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    ChoiceChip(
-                      label: const Text('Semua Antrian'),
-                      selected: _filterStatus == null,
-                      onSelected: (_) => setState(() => _filterStatus = null),
+                    // Search Bar
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          hintText: 'Cari tiket, pelapor, atau ruangan...',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    ...ReportStatus.values.map((st) {
-                      final isSelected = _filterStatus == st;
-                      final count = allReports.where((r) => r.status == st).length;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text('${st.label} ($count)'),
-                          selected: isSelected,
-                          selectedColor: st.containerColor,
-                          labelStyle: TextStyle(
-                            color: isSelected ? st.color : AppTheme.textSecondary,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+
+                    // Filter Baris 1: Status Laporan
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Row(
+                        children: [
+                          ChoiceChip(
+                            label: const Text('Semua Antrian'),
+                            selected: _filterStatus == null,
+                            onSelected: (_) => setState(() => _filterStatus = null),
                           ),
-                          onSelected: (val) => setState(() {
-                            _filterStatus = val ? st : null;
+                          const SizedBox(width: 8),
+                          ...ReportStatus.values.map((st) {
+                            final isSelected = _filterStatus == st;
+                            final count = allReports.where((r) => r.status == st).length;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text('${st.label} ($count)'),
+                                selected: isSelected,
+                                selectedColor: st.containerColor,
+                                labelStyle: TextStyle(
+                                  color: isSelected ? st.color : AppTheme.textSecondary,
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                ),
+                                onSelected: (val) => setState(() {
+                                  _filterStatus = val ? st : null;
+                                }),
+                              ),
+                            );
                           }),
-                        ),
-                      );
-                    }),
+                        ],
+                      ),
+                    ),
+
+                    // Filter Baris 2: Gedung & Urgensi
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: Row(
+                        children: [
+                          // Filter Gedung Dropdown
+                          Expanded(
+                            child: DropdownButtonFormField<String?>(
+                              isExpanded: true,
+                              initialValue: _filterBuilding,
+                              decoration: const InputDecoration(
+                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                isDense: true,
+                              ),
+                              items: [
+                                const DropdownMenuItem(value: null, child: Text('Semua Gedung', overflow: TextOverflow.ellipsis)),
+                                ...FacilityMockData.buildings.map(
+                                  (bldg) => DropdownMenuItem(value: bldg, child: Text(bldg, overflow: TextOverflow.ellipsis)),
+                                ),
+                              ],
+                              onChanged: (val) => setState(() => _filterBuilding = val),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Filter Urgensi Dropdown
+                          Expanded(
+                            child: DropdownButtonFormField<ReportPriority?>(
+                              isExpanded: true,
+                              initialValue: _filterPriority,
+                              decoration: const InputDecoration(
+                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                isDense: true,
+                              ),
+                              items: [
+                                const DropdownMenuItem(value: null, child: Text('Semua Urgensi', overflow: TextOverflow.ellipsis)),
+                                ...ReportPriority.values.map(
+                                  (p) => DropdownMenuItem(value: p, child: Text(p.label, overflow: TextOverflow.ellipsis)),
+                                ),
+                              ],
+                              onChanged: (val) => setState(() => _filterPriority = val),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
-
-              // Filter Baris 2: Gedung & Urgensi
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(
-                  children: [
-                    // Filter Gedung Dropdown
-                    Expanded(
-                      child: DropdownButtonFormField<String?>(
-                        isExpanded: true,
-                        initialValue: _filterBuilding,
-                        decoration: const InputDecoration(
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          isDense: true,
-                        ),
-                        items: [
-                          const DropdownMenuItem(value: null, child: Text('Semua Gedung', overflow: TextOverflow.ellipsis)),
-                          ...FacilityMockData.buildings.map(
-                            (bldg) => DropdownMenuItem(value: bldg, child: Text(bldg, overflow: TextOverflow.ellipsis)),
-                          ),
-                        ],
-                        onChanged: (val) => setState(() => _filterBuilding = val),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Filter Urgensi Dropdown
-                    Expanded(
-                      child: DropdownButtonFormField<ReportPriority?>(
-                        isExpanded: true,
-                        initialValue: _filterPriority,
-                        decoration: const InputDecoration(
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          isDense: true,
-                        ),
-                        items: [
-                          const DropdownMenuItem(value: null, child: Text('Semua Urgensi', overflow: TextOverflow.ellipsis)),
-                          ...ReportPriority.values.map(
-                            (p) => DropdownMenuItem(value: p, child: Text(p.label, overflow: TextOverflow.ellipsis)),
-                          ),
-                        ],
-                        onChanged: (val) => setState(() => _filterPriority = val),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 12, color: AppTheme.border),
 
               // Daftar Antrian
               Expanded(
@@ -510,6 +522,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         ),
                       )
                     : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
                         padding: const EdgeInsets.all(16),
                         itemCount: filteredReports.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 12),

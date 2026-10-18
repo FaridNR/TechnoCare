@@ -531,218 +531,230 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
           ),
           body: Column(
             children: [
-              // Segmented Switch Tab: Laporan Saya vs Semua Mahasiswa
+              // Sticky Header Bar Filter & Pencarian (Tetap Standby saat scroll)
               Container(
-                margin: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.border),
+                decoration: const BoxDecoration(
+                  color: AppTheme.surface,
+                  border: Border(bottom: BorderSide(color: AppTheme.border, width: 1)),
                 ),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => setState(() {
-                          _selectedTab = 0;
-                          _filterStatus = null;
-                          _filterBuilding = null;
-                        }),
-                        borderRadius: BorderRadius.circular(9),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _selectedTab == 0 ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: _selectedTab == 0
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.06),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    )
-                                  ]
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Laporan Saya ($myReportsCount)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _selectedTab == 0 ? FontWeight.bold : FontWeight.w600,
-                              color: _selectedTab == 0 ? AppTheme.primary : AppTheme.textSecondary,
+                    // Segmented Switch Tab: Laporan Saya vs Semua Mahasiswa
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(() {
+                                _selectedTab = 0;
+                                _filterStatus = null;
+                                _filterBuilding = null;
+                              }),
+                              borderRadius: BorderRadius.circular(9),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 9),
+                                decoration: BoxDecoration(
+                                  color: _selectedTab == 0 ? Colors.white : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(9),
+                                  boxShadow: _selectedTab == 0
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.06),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 2),
+                                          )
+                                        ]
+                                      : null,
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'Laporan Saya ($myReportsCount)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: _selectedTab == 0 ? FontWeight.bold : FontWeight.w600,
+                                    color: _selectedTab == 0 ? AppTheme.primary : AppTheme.textSecondary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                             ),
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(() {
+                                _selectedTab = 1;
+                                _filterStatus = null;
+                                _filterBuilding = null;
+                              }),
+                              borderRadius: BorderRadius.circular(9),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 9),
+                                decoration: BoxDecoration(
+                                  color: _selectedTab == 1 ? Colors.white : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(9),
+                                  boxShadow: _selectedTab == 1
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.06),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 2),
+                                          )
+                                        ]
+                                      : null,
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'Semua Mahasiswa ($campusProcessedCount)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: _selectedTab == 1 ? FontWeight.bold : FontWeight.w600,
+                                    color: _selectedTab == 1 ? AppTheme.primary : AppTheme.textSecondary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => setState(() {
-                          _selectedTab = 1;
-                          _filterStatus = null;
-                          _filterBuilding = null;
-                        }),
-                        borderRadius: BorderRadius.circular(9),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _selectedTab == 1 ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: _selectedTab == 1
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.06),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    )
-                                  ]
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Semua Mahasiswa ($campusProcessedCount)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _selectedTab == 1 ? FontWeight.bold : FontWeight.w600,
-                              color: _selectedTab == 1 ? AppTheme.primary : AppTheme.textSecondary,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
 
-              // Banner Informasi Transparansi jika pada Tab Semua Mahasiswa
-              if (_selectedTab == 1) ...[
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.visibility_outlined, size: 16, color: AppTheme.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Transparansi kampus: Menampilkan laporan berstatus Diproses, Diperbaiki, dan Selesai dari seluruh mahasiswa.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textPrimary.withValues(alpha: 0.9),
-                            height: 1.3,
-                          ),
+                    // Banner Informasi Transparansi jika pada Tab Semua Mahasiswa
+                    if (_selectedTab == 1) ...[
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.visibility_outlined, size: 16, color: AppTheme.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Transparansi kampus: Menampilkan laporan berstatus Diproses, Diperbaiki, dan Selesai dari seluruh mahasiswa.',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppTheme.textPrimary.withValues(alpha: 0.9),
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                ),
-              ],
 
-              // Search Bar
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    hintText: _selectedTab == 0
-                        ? 'Cari kode laporan, judul, atau ruangan...'
-                        : 'Cari kode, nama pelapor, gedung, atau ruangan...',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                  ),
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                ),
-              ),
-
-              // Filter Status Chips
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                child: Row(
-                  children: [
-                    ChoiceChip(
-                      label: Text(_selectedTab == 0 ? 'Semua Status' : 'Semua (Diproses/Diperbaiki/Selesai)'),
-                      selected: _filterStatus == null,
-                      onSelected: (_) => setState(() => _filterStatus = null),
+                    // Search Bar
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          hintText: _selectedTab == 0
+                              ? 'Cari kode laporan, judul, atau ruangan...'
+                              : 'Cari kode, nama pelapor, gedung, atau ruangan...',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    ...availableStatusFilters.map((st) {
-                      final isSelected = _filterStatus == st;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(st.label),
-                          selected: isSelected,
-                          selectedColor: st.containerColor,
-                          labelStyle: TextStyle(
-                            color: isSelected ? st.color : AppTheme.textSecondary,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+
+                    // Filter Status Chips
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                      child: Row(
+                        children: [
+                          ChoiceChip(
+                            label: Text(_selectedTab == 0 ? 'Semua Status' : 'Semua (Diproses/Diperbaiki/Selesai)'),
+                            selected: _filterStatus == null,
+                            onSelected: (_) => setState(() => _filterStatus = null),
                           ),
-                          onSelected: (val) => setState(() {
-                            _filterStatus = val ? st : null;
+                          const SizedBox(width: 8),
+                          ...availableStatusFilters.map((st) {
+                            final isSelected = _filterStatus == st;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(st.label),
+                                selected: isSelected,
+                                selectedColor: st.containerColor,
+                                labelStyle: TextStyle(
+                                  color: isSelected ? st.color : AppTheme.textSecondary,
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                ),
+                                onSelected: (val) => setState(() {
+                                  _filterStatus = val ? st : null;
+                                }),
+                              ),
+                            );
                           }),
+                        ],
+                      ),
+                    ),
+
+                    // Filter Gedung jika pada Tab Semua Mahasiswa
+                    if (_selectedTab == 1) ...[
+                      const SizedBox(height: 4),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                        child: Row(
+                          children: [
+                            ChoiceChip(
+                              label: const Text('Semua Gedung'),
+                              selected: _filterBuilding == null,
+                              onSelected: (_) => setState(() => _filterBuilding = null),
+                            ),
+                            const SizedBox(width: 8),
+                            ...FacilityMockData.buildings.map((bldg) {
+                              final isSelected = _filterBuilding == bldg;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text(bldg),
+                                  selected: isSelected,
+                                  selectedColor: AppTheme.primaryContainer,
+                                  labelStyle: TextStyle(
+                                    color: isSelected ? AppTheme.primary : AppTheme.textSecondary,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                  ),
+                                  onSelected: (val) => setState(() {
+                                    _filterBuilding = val ? bldg : null;
+                                  }),
+                                ),
+                              );
+                            }),
+                          ],
                         ),
-                      );
-                    }),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
-
-              // Filter Gedung jika pada Tab Semua Mahasiswa
-              if (_selectedTab == 1) ...[
-                const SizedBox(height: 4),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                  child: Row(
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Semua Gedung'),
-                        selected: _filterBuilding == null,
-                        onSelected: (_) => setState(() => _filterBuilding = null),
-                      ),
-                      const SizedBox(width: 8),
-                      ...FacilityMockData.buildings.map((bldg) {
-                        final isSelected = _filterBuilding == bldg;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(bldg),
-                            selected: isSelected,
-                            selectedColor: AppTheme.primaryContainer,
-                            labelStyle: TextStyle(
-                              color: isSelected ? AppTheme.primary : AppTheme.textSecondary,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                            ),
-                            onSelected: (val) => setState(() {
-                              _filterBuilding = val ? bldg : null;
-                            }),
-                          ),
-                        );
-                      }),
-                    ],
-                  ),
-                ),
-              ],
-              const Divider(height: 14, color: AppTheme.border),
 
               // Daftar Laporan
               Expanded(
@@ -772,6 +784,9 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                         ),
                       )
                     : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
                         padding: const EdgeInsets.all(16),
                         itemCount: displayedReports.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
