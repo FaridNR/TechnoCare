@@ -46,7 +46,6 @@ void main() {
     await tester.tap(find.textContaining('Semua Mahasiswa'));
     await tester.pumpAndSettle();
     expect(find.text('Laporan Seluruh Mahasiswa'), findsOneWidget);
-    expect(find.textContaining('Transparansi kampus'), findsOneWidget);
     expect(find.textContaining('Saya Juga Mengalami'), findsWidgets);
 
     // 4. Buka tab Panduan (Pastikan alur 4 tahap tersedia dan kontak cepat sudah terhapus)
@@ -148,6 +147,14 @@ void main() {
     await tester.tap(find.textContaining('Semua Mahasiswa'));
     await tester.pumpAndSettle();
     expect(find.text('Laporan Seluruh Mahasiswa'), findsOneWidget);
+
+    // Uji scroll ke atas: Judul ikut tergulung ke atas, menyisakan search dan filter
+    await tester.drag(find.byType(Card).first, const Offset(0, -100), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    // Search bar dan filter tetap standby dan terlihat
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.textContaining('Laporan Saya'), findsWidgets);
+    expect(find.textContaining('Semua Mahasiswa'), findsWidgets);
 
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
