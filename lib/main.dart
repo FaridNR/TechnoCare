@@ -11,11 +11,11 @@ import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const CampusCareApp());
+  runApp(const TechnoCareApp());
 }
 
-class CampusCareApp extends StatelessWidget {
-  const CampusCareApp({super.key});
+class TechnoCareApp extends StatelessWidget {
+  const TechnoCareApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +101,7 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'CampusCare',
+                    'TechnoCare',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   Text(

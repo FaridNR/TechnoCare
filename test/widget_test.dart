@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:campus_care/main.dart';
-import 'package:campus_care/screens/create_report_dialog.dart';
-import 'package:campus_care/state/facility_repository.dart';
+import 'package:techno_care/main.dart';
+import 'package:techno_care/screens/create_report_dialog.dart';
+import 'package:techno_care/state/facility_repository.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('CampusCare UM Auth & Role navigation smoke test', (WidgetTester tester) async {
+  testWidgets('TechnoCare UM Auth & Role navigation smoke test', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2.0;
 
-    await tester.pumpWidget(const CampusCareApp());
+    await tester.pumpWidget(const TechnoCareApp());
     await tester.pumpAndSettle();
 
     // 1. Verifikasi halaman awal adalah Halaman Login (bukan langsung dashboard)
-    expect(find.text('CampusCare'), findsOneWidget);
+    expect(find.text('TechnoCare'), findsOneWidget);
     expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
     expect(find.text('Ingat Login'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
@@ -189,11 +189,11 @@ void main() {
     tester.view.physicalSize = const Size(320 * 2, 568 * 2);
     tester.view.devicePixelRatio = 2.0;
 
-    await tester.pumpWidget(const CampusCareApp());
+    await tester.pumpWidget(const TechnoCareApp());
     await tester.pumpAndSettle();
 
     // Login screen di 320px
-    expect(find.text('CampusCare'), findsOneWidget);
+    expect(find.text('TechnoCare'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
 
     // Pastikan chip terlihat pada scroll view lalu tap

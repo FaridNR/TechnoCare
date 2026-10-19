@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "id.ac.universitasmulia.campuscare.campus_care"
+    namespace = "id.ac.universitasmulia.technocare.techno_care"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "id.ac.universitasmulia.campuscare.campus_care"
+        applicationId = "id.ac.universitasmulia.technocare.techno_care"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

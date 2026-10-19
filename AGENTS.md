@@ -1,4 +1,4 @@
-# CampusCare - Universitas Mulia
+# TechnoCare - Universitas Mulia
 
 Aplikasi Layanan Mahasiswa, Kesehatan Kampus, Bimbingan Konseling, dan Tanggap Darurat Mahasiswa Universitas Mulia.
 
