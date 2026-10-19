@@ -6,9 +6,14 @@ import '../theme/app_theme.dart';
 
 class PhotoSourceResult {
   final String path;
+  final List<String> paths;
   final String sourceName; // 'Kamera' atau 'Galeri'
 
-  const PhotoSourceResult({required this.path, required this.sourceName});
+  const PhotoSourceResult({
+    required this.path,
+    this.paths = const [],
+    required this.sourceName,
+  });
 }
 
 class PhotoPickerHelper {
@@ -222,13 +227,37 @@ class PhotoPickerHelper {
     String sourceName,
   ) async {
     try {
+      if (source == ImageSource.gallery) {
+        try {
+          final xFiles = await _picker.pickMultiImage(
+            imageQuality: 85,
+            maxWidth: 1600,
+          );
+          if (xFiles.isNotEmpty) {
+            final paths = xFiles.map((f) => f.path).toList();
+            return PhotoSourceResult(
+              path: paths.first,
+              paths: paths,
+              sourceName: sourceName,
+            );
+          }
+          return null;
+        } catch (_) {
+          // Fallback ke single image jika multi-image tidak didukung
+        }
+      }
+
       final xFile = await _picker.pickImage(
         source: source,
         imageQuality: 85,
         maxWidth: 1600,
       );
       if (xFile != null) {
-        return PhotoSourceResult(path: xFile.path, sourceName: sourceName);
+        return PhotoSourceResult(
+          path: xFile.path,
+          paths: [xFile.path],
+          sourceName: sourceName,
+        );
       }
     } catch (e) {
       debugPrint('Error picking image from $sourceName: $e');

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:campus_care/main.dart';
+import 'package:campus_care/screens/create_report_dialog.dart';
+import 'package:campus_care/state/facility_repository.dart';
 
 void main() {
   setUp(() {
@@ -221,5 +223,48 @@ void main() {
 
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+  });
+
+  testWidgets('CreateReportScreen resets form upon successful submission', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CreateReportScreen(repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lampirkan Foto Kerusakan'), findsOneWidget);
+    expect(find.text('Bisa pilih lebih dari 1 foto (Kamera/Galeri)'), findsOneWidget);
+
+    // Isi formulir
+    final roomField = find.byType(TextFormField).at(0);
+    final titleField = find.byType(TextFormField).at(1);
+    final descField = find.byType(TextFormField).at(2);
+
+    await tester.enterText(roomField, 'Ruang C-302');
+    await tester.enterText(titleField, 'Kipas Angin Rusak');
+    await tester.enterText(descField, 'Kipas angin mengeluarkan asap.');
+    await tester.pumpAndSettle();
+
+    // Kirim laporan
+    final submitBtn = find.widgetWithText(ElevatedButton, 'Kirim Laporan Kerusakan');
+    await tester.ensureVisible(submitBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(submitBtn);
+    await tester.pumpAndSettle();
+
+    // Pastikan dialog sukses muncul
+    expect(find.text('Laporan Diterima'), findsOneWidget);
+    expect(find.textContaining('Kode Laporan:'), findsOneWidget);
+
+    // Tutup dialog
+    await tester.tap(find.text('Ke Beranda'));
+    await tester.pumpAndSettle();
+
+    // Verifikasi form sudah dikosongkan seketika
+    expect(find.text('Ruang C-302'), findsNothing);
+    expect(find.text('Kipas Angin Rusak'), findsNothing);
+    expect(find.text('Kipas angin mengeluarkan asap.'), findsNothing);
   });
 }

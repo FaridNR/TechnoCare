@@ -25,8 +25,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   final _descController = TextEditingController();
 
   ReportPriority _selectedPriority = ReportPriority.sedang;
-  String? _attachedPhotoPath;
-  String? _photoSourceName;
+  final List<String> _attachedPhotos = [];
+  static const int _maxPhotos = 5;
 
   @override
   void initState() {
@@ -35,6 +35,16 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   Future<void> _pickPhoto() async {
+    if (_attachedPhotos.length >= _maxPhotos) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Maksimal lampiran adalah 5 foto.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final result = await PhotoPickerHelper.pickImageWithSheet(
       context,
       title: 'Lampirkan Foto Kerusakan',
@@ -42,14 +52,34 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
     if (result != null) {
       setState(() {
-        _attachedPhotoPath = result.path;
-        _photoSourceName = result.sourceName;
+        final toAdd = result.paths.isNotEmpty ? result.paths : [result.path];
+        for (final p in toAdd) {
+          if (!_attachedPhotos.contains(p) && _attachedPhotos.length < _maxPhotos) {
+            _attachedPhotos.add(p);
+          }
+        }
       });
     }
   }
 
+  void _resetForm() {
+    _roomController.clear();
+    _titleController.clear();
+    _descController.clear();
+    setState(() {
+      _selectedCategory = FacilityMockData.categories.first;
+      _selectedBuilding = FacilityMockData.buildings.first;
+      _selectedPriority = ReportPriority.sedang;
+      _attachedPhotos.clear();
+    });
+    _formKey.currentState?.reset();
+  }
+
   void _submitReport() {
     if (_formKey.currentState!.validate() && _selectedCategory != null) {
+      // Simpan salinan list foto sebelum form dikosongkan
+      final photosToSubmit = List<String>.from(_attachedPhotos);
+
       final report = widget.repository.createReport(
         categoryId: _selectedCategory!.id,
         categoryName: _selectedCategory!.name,
@@ -58,8 +88,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         title: _titleController.text.trim(),
         description: _descController.text.trim(),
         priority: _selectedPriority,
-        photos: _attachedPhotoPath != null ? [_attachedPhotoPath!] : [],
+        photos: photosToSubmit,
       );
+
+      // Kosongkan dan reset formulir seketika setelah laporan berhasil dibuat
+      _resetForm();
 
       showDialog(
         context: context,
@@ -353,110 +386,173 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Lampirkan Foto (Kamera atau Galeri)
+              // Lampirkan Foto (Bisa Lebih Dari 1 - Kamera atau Galeri)
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: _attachedPhotoPath != null
-                      ? AppTheme.primaryContainer.withValues(alpha: 0.3)
+                  color: _attachedPhotos.isNotEmpty
+                      ? AppTheme.primaryContainer.withValues(alpha: 0.25)
                       : Colors.white,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _attachedPhotoPath != null ? AppTheme.primary : AppTheme.border,
-                    width: _attachedPhotoPath != null ? 1.5 : 1.0,
+                    color: _attachedPhotos.isNotEmpty ? AppTheme.primary : AppTheme.border,
+                    width: _attachedPhotos.isNotEmpty ? 1.5 : 1.0,
                   ),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (_attachedPhotoPath != null)
-                      GestureDetector(
-                        onTap: () => showImagePreviewDialog(
-                          context,
-                          _attachedPhotoPath!,
-                          'Pratinjau Foto Kerusakan',
-                        ),
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          margin: const EdgeInsets.only(right: 12),
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
+                            color: AppTheme.primaryContainer,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppTheme.primary),
                           ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(7),
-                            child: buildAppImage(_attachedPhotoPath!, fit: BoxFit.cover),
+                          child: Icon(
+                            _attachedPhotos.isNotEmpty
+                                ? Icons.photo_library_rounded
+                                : Icons.add_a_photo_outlined,
+                            color: AppTheme.primary,
+                            size: 20,
                           ),
                         ),
-                      )
-                    else
-                      Container(
-                        width: 44,
-                        height: 44,
-                        margin: const EdgeInsets.only(right: 12),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.add_a_photo_outlined,
-                          color: AppTheme.primary,
-                          size: 22,
-                        ),
-                      ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _attachedPhotoPath != null
-                                ? 'Foto Kerusakan Terlampir'
-                                : 'Lampirkan Foto Kerusakan',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _attachedPhotos.isNotEmpty
+                                    ? 'Foto Kerusakan Terlampir (${_attachedPhotos.length}/$_maxPhotos)'
+                                    : 'Lampirkan Foto Kerusakan',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                              ),
+                              Text(
+                                _attachedPhotos.isNotEmpty
+                                    ? 'Ketuk foto untuk zoom layar penuh'
+                                    : 'Bisa pilih lebih dari 1 foto (Kamera/Galeri)',
+                                style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _attachedPhotoPath != null
-                                ? 'Sumber: $_photoSourceName (Ketuk untuk zoom)'
-                                : 'Pilih dari Kamera atau Galeri ponsel',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: _attachedPhotoPath != null
-                                  ? AppTheme.primary
-                                  : AppTheme.textSecondary,
-                              fontWeight: _attachedPhotoPath != null ? FontWeight.w600 : FontWeight.normal,
+                        ),
+                        if (_attachedPhotos.length < _maxPhotos)
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
+                            icon: const Icon(Icons.add_photo_alternate_rounded, size: 15),
+                            label: Text(
+                              _attachedPhotos.isEmpty ? 'Pilih Foto' : '+ Tambah',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: _pickPhoto,
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                    if (_attachedPhotoPath != null) ...[
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, size: 20, color: AppTheme.primary),
-                        tooltip: 'Ganti Foto',
-                        onPressed: _pickPhoto,
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 20, color: AppTheme.urgentRed),
-                        tooltip: 'Hapus Foto',
-                        onPressed: () => setState(() {
-                          _attachedPhotoPath = null;
-                          _photoSourceName = null;
-                        }),
-                      ),
-                    ] else
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    if (_attachedPhotos.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 76,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _attachedPhotos.length + (_attachedPhotos.length < _maxPhotos ? 1 : 0),
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, idx) {
+                            if (idx == _attachedPhotos.length) {
+                              // Tombol Tambah di ujung daftar thumbnail
+                              return InkWell(
+                                onTap: _pickPhoto,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  width: 72,
+                                  height: 72,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: AppTheme.primary.withValues(alpha: 0.5)),
+                                  ),
+                                  child: const Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.add_circle_outline_rounded, color: AppTheme.primary, size: 22),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        '+ Foto',
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+
+                            final photoPath = _attachedPhotos[idx];
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                GestureDetector(
+                                  onTap: () => showImagePreviewDialog(
+                                    context,
+                                    photoPath,
+                                    'Foto Kerusakan #${idx + 1}',
+                                  ),
+                                  child: Container(
+                                    width: 72,
+                                    height: 72,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: AppTheme.border),
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(7),
+                                      child: buildAppImage(photoPath, fit: BoxFit.cover),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 4,
+                                  left: 4,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.65),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      '#${idx + 1}',
+                                      style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: -4,
+                                  right: -4,
+                                  child: GestureDetector(
+                                    onTap: () => setState(() => _attachedPhotos.removeAt(idx)),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: const BoxDecoration(
+                                        color: AppTheme.urgentRed,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(Icons.close, size: 12, color: Colors.white),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
-                        icon: const Icon(Icons.add_photo_alternate_rounded, size: 16),
-                        label: const Text('Pilih Foto', style: TextStyle(fontSize: 12)),
-                        onPressed: _pickPhoto,
                       ),
+                    ],
                   ],
                 ),
               ),

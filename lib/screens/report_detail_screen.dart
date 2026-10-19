@@ -700,10 +700,12 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                 child: const Icon(Icons.report_problem_outlined, color: AppTheme.primary, size: 18),
                               ),
                               const SizedBox(width: 8),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
-                                  'Foto Kerusakan dari Pelapor',
-                                  style: TextStyle(
+                                  report.photos.length > 1
+                                      ? 'Foto Kerusakan (${report.photos.length} Foto)'
+                                      : 'Foto Kerusakan dari Pelapor',
+                                  style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
                                     color: AppTheme.textPrimary,
@@ -717,49 +719,98 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          GestureDetector(
-                            onTap: () => showImagePreviewDialog(
-                              context,
-                              report.photos.first,
-                              'Foto Kerusakan: ${report.code}',
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                height: 180,
-                                width: double.infinity,
-                                color: const Color(0xFFF1F5F9),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    buildAppImage(report.photos.first, fit: BoxFit.cover),
-                                    Positioned(
-                                      bottom: 8,
-                                      right: 8,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(alpha: 0.65),
-                                          borderRadius: BorderRadius.circular(6),
+                          if (report.photos.length == 1)
+                            GestureDetector(
+                              onTap: () => showImagePreviewDialog(
+                                context,
+                                report.photos.first,
+                                'Foto Kerusakan: ${report.code}',
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  height: 180,
+                                  width: double.infinity,
+                                  color: const Color(0xFFF1F5F9),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      buildAppImage(report.photos.first, fit: BoxFit.cover),
+                                      Positioned(
+                                        bottom: 8,
+                                        right: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.65),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.zoom_in_rounded, size: 14, color: Colors.white),
+                                              SizedBox(width: 4),
+                                              Text(
+                                                'Kondisi Dilaporkan',
+                                                style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            SizedBox(
+                              height: 130,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: report.photos.length,
+                                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                                itemBuilder: (context, idx) {
+                                  final p = report.photos[idx];
+                                  return GestureDetector(
+                                    onTap: () => showImagePreviewDialog(
+                                      context,
+                                      p,
+                                      'Foto Kerusakan #${idx + 1}: ${report.code}',
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        width: 130,
+                                        height: 130,
+                                        color: const Color(0xFFF1F5F9),
+                                        child: Stack(
+                                          fit: StackFit.expand,
                                           children: [
-                                            Icon(Icons.zoom_in_rounded, size: 14, color: Colors.white),
-                                            SizedBox(width: 4),
-                                            Text(
-                                              'Kondisi Dilaporkan',
-                                              style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                            buildAppImage(p, fit: BoxFit.cover),
+                                            Positioned(
+                                              bottom: 6,
+                                              right: 6,
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.black.withValues(alpha: 0.65),
+                                                  borderRadius: BorderRadius.circular(4),
+                                                ),
+                                                child: Text(
+                                                  'Foto #${idx + 1}',
+                                                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                                ),
+                                              ),
                                             ),
                                           ],
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  );
+                                },
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -787,10 +838,12 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                 child: const Icon(Icons.verified, color: AppTheme.primary, size: 18),
                               ),
                               const SizedBox(width: 8),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
-                                  'Foto Bukti Selesai Ditindaklanjuti',
-                                  style: TextStyle(
+                                  report.proofPhotos.length > 1
+                                      ? 'Foto Bukti Selesai (${report.proofPhotos.length} Foto)'
+                                      : 'Foto Bukti Selesai Ditindaklanjuti',
+                                  style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
                                     color: AppTheme.textPrimary,
@@ -815,49 +868,98 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          GestureDetector(
-                            onTap: () => showImagePreviewDialog(
-                              context,
-                              report.proofPhotos.last,
-                              'Foto Bukti Selesai: ${report.code}',
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                height: 180,
-                                width: double.infinity,
-                                color: const Color(0xFFF1F5F9),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    buildAppImage(report.proofPhotos.last, fit: BoxFit.cover),
-                                    Positioned(
-                                      bottom: 8,
-                                      right: 8,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(alpha: 0.65),
-                                          borderRadius: BorderRadius.circular(6),
+                          if (report.proofPhotos.length == 1)
+                            GestureDetector(
+                              onTap: () => showImagePreviewDialog(
+                                context,
+                                report.proofPhotos.last,
+                                'Foto Bukti Selesai: ${report.code}',
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  height: 180,
+                                  width: double.infinity,
+                                  color: const Color(0xFFF1F5F9),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      buildAppImage(report.proofPhotos.last, fit: BoxFit.cover),
+                                      Positioned(
+                                        bottom: 8,
+                                        right: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.65),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.zoom_in_rounded, size: 14, color: Colors.white),
+                                              SizedBox(width: 4),
+                                              Text(
+                                                'Hasil Perbaikan',
+                                                style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            SizedBox(
+                              height: 130,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: report.proofPhotos.length,
+                                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                                itemBuilder: (context, idx) {
+                                  final p = report.proofPhotos[idx];
+                                  return GestureDetector(
+                                    onTap: () => showImagePreviewDialog(
+                                      context,
+                                      p,
+                                      'Bukti #${idx + 1}: ${report.code}',
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        width: 130,
+                                        height: 130,
+                                        color: const Color(0xFFF1F5F9),
+                                        child: Stack(
+                                          fit: StackFit.expand,
                                           children: [
-                                            Icon(Icons.zoom_in_rounded, size: 14, color: Colors.white),
-                                            SizedBox(width: 4),
-                                            Text(
-                                              'Hasil Perbaikan',
-                                              style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                            buildAppImage(p, fit: BoxFit.cover),
+                                            Positioned(
+                                              bottom: 6,
+                                              right: 6,
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.black.withValues(alpha: 0.65),
+                                                  borderRadius: BorderRadius.circular(4),
+                                                ),
+                                                child: Text(
+                                                  'Bukti #${idx + 1}',
+                                                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                                ),
+                                              ),
                                             ),
                                           ],
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  );
+                                },
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
