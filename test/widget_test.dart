@@ -150,8 +150,15 @@ void main() {
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.close));
+    // Simpan pembaruan status ke Diperbaiki langsung tanpa hambatan
+    final saveBtn = find.widgetWithText(ElevatedButton, 'Simpan Pembaruan Status ke Diperbaiki');
+    await tester.ensureVisible(saveBtn);
     await tester.pumpAndSettle();
+    await tester.tap(saveBtn);
+    await tester.pumpAndSettle();
+
+    // Verifikasi status berhasil diperbarui dan snackbar muncul
+    expect(find.textContaining('berhasil diperbarui ke Diperbaiki'), findsOneWidget);
 
     expect(find.text('Mahasiswa'), findsOneWidget);
     expect(find.text('Statistik'), findsOneWidget);

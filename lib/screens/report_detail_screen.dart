@@ -20,8 +20,13 @@ class ReportDetailScreen extends StatefulWidget {
 
 class _ReportDetailScreenState extends State<ReportDetailScreen> {
   void _showAdminStatusUpdateModal(FacilityReport report) {
+    final messenger = ScaffoldMessenger.of(context);
     final noteController = TextEditingController();
-    final technicianController = TextEditingController(text: report.assignedTechnician ?? '');
+    final technicianController = TextEditingController(
+      text: (report.assignedTechnician != null && report.assignedTechnician!.isNotEmpty)
+          ? report.assignedTechnician
+          : 'Pak Bambang (HVAC)',
+    );
     ReportStatus? selectedStatus;
     ReportPriority selectedPriority = report.priority;
     String? proofPhotoPath = report.proofPhotos.isNotEmpty ? report.proofPhotos.last : null;
@@ -168,13 +173,36 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            'Pak Bambang (HVAC)',
+                            'Mas Hendra (AV)',
+                            'Pak Joko (Listrik)',
+                            'Pak Supri (Sipil)',
+                            'Tim Sarpras UM',
+                          ].map((tech) {
+                            final isChosen = technicianController.text == tech;
+                            return ChoiceChip(
+                              label: Text(tech, style: TextStyle(fontSize: 11, fontWeight: isChosen ? FontWeight.bold : FontWeight.normal)),
+                              selected: isChosen,
+                              selectedColor: AppTheme.primaryContainer,
+                              onSelected: (selected) {
+                                setSheetState(() {
+                                  technicianController.text = selected ? tech : '';
+                                });
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 8),
                         TextFormField(
                           controller: technicianController,
                           decoration: const InputDecoration(
-                            hintText: 'Contoh: Pak Bambang (Teknisi HVAC)',
+                            hintText: 'Ketik nama teknisi atau pilih dari rekomendasi di atas...',
+                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           ),
-                          validator: (val) =>
-                              (val == null || val.trim().isEmpty) ? 'Teknisi wajib ditentukan' : null,
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -311,12 +339,12 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         const SizedBox(height: 12),
                       ],
 
-                      // Catatan Pembaruan (Wajib untuk Diperbaiki & Ditolak)
+                      // Catatan Pembaruan (Opsional)
                       Text(
                         selectedStatus == ReportStatus.diperbaiki
-                            ? 'Catatan Tindakan Perbaikan (Wajib)'
+                            ? 'Catatan Tindakan Perbaikan (Opsional)'
                             : (selectedStatus == ReportStatus.ditolak
-                                ? 'Alasan Penolakan Laporan (Wajib)'
+                                ? 'Alasan Penolakan Laporan (Opsional)'
                                 : 'Catatan Pembaruan (Opsional)'),
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                       ),
@@ -326,20 +354,11 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         maxLines: 3,
                         decoration: InputDecoration(
                           hintText: selectedStatus == ReportStatus.diperbaiki
-                              ? 'Tuliskan rincian tindakan teknisi yang telah selesai dilakukan...'
+                              ? 'Contoh: Perbaikan selesai dikerjakan, unit sudah dicek dan normal...'
                               : (selectedStatus == ReportStatus.ditolak
-                                  ? 'Tuliskan alasan mengapa laporan tidak dapat diproses...'
+                                  ? 'Contoh: Kerusakan bukan merupakan fasilitas umum kampus...'
                                   : 'Tambahkan instruksi atau estimasi waktu pengerjaan...'),
                         ),
-                        validator: (val) {
-                          if (selectedStatus == ReportStatus.diperbaiki ||
-                              selectedStatus == ReportStatus.ditolak) {
-                            if (val == null || val.trim().isEmpty) {
-                              return 'Catatan ini wajib diisi sesuai prosedur PRD';
-                            }
-                          }
-                          return null;
-                        },
                       ),
                       const SizedBox(height: 18),
 
@@ -348,16 +367,34 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           backgroundColor: selectedStatus?.color ?? AppTheme.primary,
                         ),
                         onPressed: () {
-                          if (formKey.currentState!.validate() && selectedStatus != null) {
+                          if (selectedStatus != null) {
                             final proofUrl = proofPhotoPath;
+                            final techToSave = technicianController.text.trim().isNotEmpty
+                                ? technicianController.text.trim()
+                                : (report.assignedTechnician ?? 'Pak Bambang (HVAC)');
+
+                            String noteToSave = noteController.text.trim();
+                            if (noteToSave.isEmpty) {
+                              if (selectedStatus == ReportStatus.diproses) {
+                                noteToSave = 'Laporan diverifikasi sarpras dan ditugaskan ke $techToSave.';
+                              } else if (selectedStatus == ReportStatus.diperbaiki) {
+                                noteToSave = 'Pekerjaan perbaikan fisik di lokasi selesai dikerjakan oleh $techToSave.';
+                              } else if (selectedStatus == ReportStatus.selesai) {
+                                noteToSave = 'Laporan resmi diselesaikan dan fasilitas telah berfungsi normal.';
+                              } else if (selectedStatus == ReportStatus.ditolak) {
+                                noteToSave = 'Laporan ditolak oleh sarpras karena tidak memenuhi kriteria pelaporan.';
+                              } else {
+                                noteToSave = 'Status laporan diperbarui menjadi ${selectedStatus!.label}.';
+                              }
+                            }
+
+                            final updatedStatus = selectedStatus!;
 
                             widget.repository.updateReportStatus(
                               reportId: report.id,
-                              nextStatus: selectedStatus!,
-                              note: noteController.text.trim().isEmpty
-                                  ? 'Status diperbarui menjadi ${selectedStatus!.label}'
-                                  : noteController.text.trim(),
-                              assignedTechnician: technicianController.text.trim(),
+                              nextStatus: updatedStatus,
+                              note: noteToSave,
+                              assignedTechnician: techToSave,
                               priority: selectedPriority,
                               proofPhotoUrl: proofUrl,
                             );
@@ -366,9 +403,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                               Navigator.pop(sheetCtx);
                             }
 
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
-                                content: Text('Status laporan ${report.code} berhasil diperbarui.'),
+                                content: Text('Status laporan ${report.code} berhasil diperbarui ke ${updatedStatus.label}.'),
                                 duration: const Duration(seconds: 3),
                               ),
                             );
