@@ -36,6 +36,23 @@ void main() {
     expect(find.text('Laporkan Kerusakan Fasilitas'), findsOneWidget);
     expect(find.text('Transparansi Fasilitas Kampus UM'), findsOneWidget);
 
+    // Buka formulir lapor kerusakan dan uji opsi foto (Kamera atau Galeri)
+    await tester.tap(find.text('Laporkan Kerusakan Fasilitas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lampirkan Foto Kerusakan'), findsOneWidget);
+    final pickPhotoBtn = find.widgetWithText(ElevatedButton, 'Pilih Foto');
+    await tester.ensureVisible(pickPhotoBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(pickPhotoBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Ambil dari Kamera'), findsOneWidget);
+    expect(find.text('Pilih dari Galeri'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    // Tutup formulir lapor
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
     // 3. Buka tab Laporan Mahasiswa & Uji Transparansi Laporan Seluruh Mahasiswa
     await tester.tap(find.text('Laporan'));
     await tester.pumpAndSettle();
@@ -110,10 +127,27 @@ void main() {
     expect(find.text('Antrian Sarpras UM'), findsOneWidget);
     expect(find.text('Perbarui Status'), findsWidgets);
 
-    // Buka Modal Perbarui Status langsung dari Antrian Admin
+    // Filter ke Semua Antrian agar tiket Diproses terlihat
+    await tester.tap(find.text('Semua Antrian'));
+    await tester.pumpAndSettle();
+
+    // Buka Modal Perbarui Status tiket Diproses (menuju Diperbaiki)
     await tester.tap(find.text('Perbarui Status').first);
     await tester.pumpAndSettle();
     expect(find.text('Pilih Status Baru'), findsOneWidget);
+    expect(find.text('Lampirkan Foto Bukti Lapangan'), findsOneWidget);
+
+    // Uji picker foto teknisi (Kamera atau Galeri)
+    final adminPickBtn = find.widgetWithText(ElevatedButton, 'Pilih Foto');
+    await tester.ensureVisible(adminPickBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(adminPickBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Ambil dari Kamera'), findsOneWidget);
+    expect(find.text('Pilih dari Galeri'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
 

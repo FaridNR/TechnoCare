@@ -910,6 +910,37 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                                       ),
                                     ],
 
+                                    // Badge Foto Kerusakan dari Pelapor jika ada
+                                    if (report.photos.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF1F5F9),
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(color: AppTheme.border),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(Icons.image_outlined, size: 12, color: AppTheme.textSecondary),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                'Foto kendala terlampir (${report.photos.length})',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppTheme.textSecondary,
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+
                                     // Badge Foto Bukti Perbaikan jika ada
                                     if (report.proofPhotos.isNotEmpty) ...[
                                       const SizedBox(height: 6),

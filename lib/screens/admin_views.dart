@@ -3,6 +3,7 @@ import '../data/facility_mock_data.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/photo_picker_sheet.dart';
 import 'report_detail_screen.dart';
 
 // ==========================================
@@ -29,7 +30,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final technicianController = TextEditingController(text: report.assignedTechnician ?? '');
     ReportStatus? selectedStatus;
     ReportPriority selectedPriority = report.priority;
-    bool hasProofPhoto = false;
 
     // Menentukan opsi status berikutnya yang valid sesuai PRD
     List<ReportStatus> availableNextStatuses = [];
@@ -48,6 +48,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
 
     final formKey = GlobalKey<FormState>();
+    String? proofPhotoPath = report.proofPhotos.isNotEmpty ? report.proofPhotos.last : null;
+    String? proofSourceName;
 
     showModalBottomSheet(
       context: context,
@@ -59,7 +61,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final isProofNeeded = selectedStatus == ReportStatus.diperbaiki || selectedStatus == ReportStatus.selesai;
-
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -192,31 +193,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: hasProofPhoto ? AppTheme.primaryContainer.withValues(alpha: 0.5) : Colors.white,
+                            color: proofPhotoPath != null
+                                ? AppTheme.primaryContainer.withValues(alpha: 0.4)
+                                : Colors.white,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: hasProofPhoto ? AppTheme.primary : AppTheme.border,
-                              width: 1.5,
+                              color: proofPhotoPath != null ? AppTheme.primary : AppTheme.border,
+                              width: proofPhotoPath != null ? 1.5 : 1.0,
                             ),
                           ),
                           child: Row(
                             children: [
-                              Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: hasProofPhoto
-                                      ? Image.asset(
-                                          'assets/images/logo_mulia.png',
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (ctx, err, stack) => const Icon(Icons.check, color: AppTheme.primary),
-                                        )
-                                      : const Icon(Icons.add_a_photo_outlined, color: AppTheme.primary),
+                              GestureDetector(
+                                onTap: () {
+                                  if (proofPhotoPath != null) {
+                                    showImagePreviewDialog(
+                                      context,
+                                      proofPhotoPath!,
+                                      'Bukti Lapangan: ${report.code}',
+                                    );
+                                  }
+                                },
+                                child: Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: proofPhotoPath != null
+                                        ? buildAppImage(proofPhotoPath!, fit: BoxFit.cover)
+                                        : const Icon(Icons.add_a_photo_outlined, color: AppTheme.primary),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -225,32 +235,80 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      hasProofPhoto
+                                      proofPhotoPath != null
                                           ? 'Foto Bukti Hasil Perbaikan Siap'
                                           : 'Lampirkan Foto Bukti Lapangan',
                                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                                     ),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      hasProofPhoto
-                                          ? 'bukti_penanganan_${report.code}.jpg (Terverifikasi)'
-                                          : 'Ambil foto dari kamera atau pilih file galeri',
-                                      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                      proofPhotoPath != null
+                                          ? (proofSourceName != null
+                                              ? 'Sumber: $proofSourceName (Ketuk untuk zoom)'
+                                              : 'Foto bukti terlampir (Ketuk untuk zoom)')
+                                          : 'Pilih dari Kamera atau Galeri ponsel',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: proofPhotoPath != null ? AppTheme.primary : AppTheme.textSecondary,
+                                        fontWeight: proofPhotoPath != null ? FontWeight.w600 : FontWeight.normal,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: hasProofPhoto ? AppTheme.urgentRed : AppTheme.primary,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  minimumSize: Size.zero,
+                              if (proofPhotoPath != null) ...[
+                                IconButton(
+                                  icon: const Icon(Icons.edit_outlined, size: 20, color: AppTheme.primary),
+                                  tooltip: 'Ganti Foto',
+                                  onPressed: () async {
+                                    final res = await PhotoPickerHelper.pickImageWithSheet(
+                                      context,
+                                      title: 'Ganti Foto Bukti',
+                                      subtitle: 'Ambil dari kamera atau pilih dari galeri',
+                                    );
+                                    if (res != null) {
+                                      setSheetState(() {
+                                        proofPhotoPath = res.path;
+                                        proofSourceName = res.sourceName;
+                                      });
+                                    }
+                                  },
                                 ),
-                                onPressed: () {
-                                  setSheetState(() => hasProofPhoto = !hasProofPhoto);
-                                },
-                                child: Text(hasProofPhoto ? 'Hapus' : 'Upload'),
-                              ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline, size: 20, color: AppTheme.urgentRed),
+                                  tooltip: 'Hapus Foto',
+                                  onPressed: () {
+                                    setSheetState(() {
+                                      proofPhotoPath = null;
+                                      proofSourceName = null;
+                                    });
+                                  },
+                                ),
+                              ] else
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppTheme.primary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  icon: const Icon(Icons.add_photo_alternate_rounded, size: 16),
+                                  label: const Text('Pilih Foto', style: TextStyle(fontSize: 12)),
+                                  onPressed: () async {
+                                    final res = await PhotoPickerHelper.pickImageWithSheet(
+                                      context,
+                                      title: 'Foto Bukti Lapangan',
+                                      subtitle: 'Ambil foto dari kamera atau pilih file galeri',
+                                    );
+                                    if (res != null) {
+                                      setSheetState(() {
+                                        proofPhotoPath = res.path;
+                                        proofSourceName = res.sourceName;
+                                      });
+                                    }
+                                  },
+                                ),
                             ],
                           ),
                         ),
@@ -296,9 +354,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         ),
                         onPressed: () {
                           if (formKey.currentState!.validate() && selectedStatus != null) {
-                            final proofUrl = hasProofPhoto
-                                ? 'assets/images/bukti_${report.code}.jpg'
-                                : null;
+                            final proofUrl = proofPhotoPath;
 
                             widget.repository.updateReportStatus(
                               reportId: report.id,
@@ -624,6 +680,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                           ),
                                         ),
                                       ],
+                                    ),
+                                  ],
+                                  if (report.photos.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: AppTheme.border),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.image_outlined, size: 12, color: AppTheme.textSecondary),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              'Foto kendala terlampir (${report.photos.length})',
+                                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ],
                                   if (report.proofPhotos.isNotEmpty) ...[
