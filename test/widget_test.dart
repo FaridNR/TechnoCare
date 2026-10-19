@@ -48,6 +48,35 @@ void main() {
     expect(find.text('Laporan Seluruh Mahasiswa'), findsOneWidget);
     expect(find.textContaining('Saya Juga Mengalami'), findsWidgets);
 
+    // Uji filter sejajar Status & Gedung (Drop-down ke bawah saat diklik)
+    expect(find.text('Semua Status'), findsOneWidget);
+    expect(find.text('Semua Gedung'), findsOneWidget);
+
+    // Buka dropdown status dan pilih Diproses
+    await tester.tap(find.text('Semua Status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Diproses'), findsWidgets);
+    await tester.tap(find.text('Diproses').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Diproses'), findsWidgets);
+
+    // Buka dropdown gedung dan pilih Gedung Putih
+    await tester.tap(find.text('Semua Gedung'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gedung Putih'), findsWidgets);
+    await tester.tap(find.text('Gedung Putih').last);
+    await tester.pumpAndSettle();
+
+    // Tombol reset filter muncul dan dapat diklik
+    expect(find.byTooltip('Reset Filter'), findsOneWidget);
+    await tester.tap(find.byTooltip('Reset Filter'));
+    await tester.pumpAndSettle();
+
+    // Verifikasi filter telah direset ke default
+    expect(find.text('Semua Status'), findsOneWidget);
+    expect(find.text('Semua Gedung'), findsOneWidget);
+    expect(find.byTooltip('Reset Filter'), findsNothing);
+
     // 4. Buka tab Panduan (Pastikan alur 4 tahap tersedia dan kontak cepat sudah terhapus)
     await tester.tap(find.text('Panduan'));
     await tester.pumpAndSettle();

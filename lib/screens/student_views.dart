@@ -668,77 +668,52 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                         ),
                       ),
 
-                      // Filter Status Chips
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                      // Filter Sejajar: Status & Gedung (Muncul ke Bawah saat Diklik)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                         child: Row(
                           children: [
-                            ChoiceChip(
-                              label: Text(_selectedTab == 0 ? 'Semua Status' : 'Semua (Diproses/Diperbaiki/Selesai)'),
-                              selected: _filterStatus == null,
-                              onSelected: (_) => setState(() => _filterStatus = null),
+                            // 1. Dropdown Filter Status
+                            Expanded(
+                              child: _buildStatusDropdown(availableStatusFilters),
                             ),
                             const SizedBox(width: 8),
-                            ...availableStatusFilters.map((st) {
-                              final isSelected = _filterStatus == st;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(st.label),
-                                  selected: isSelected,
-                                  selectedColor: st.containerColor,
-                                  labelStyle: TextStyle(
-                                    color: isSelected ? st.color : AppTheme.textSecondary,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  onSelected: (val) => setState(() {
-                                    _filterStatus = val ? st : null;
+                            // 2. Dropdown Filter Gedung
+                            Expanded(
+                              child: _buildBuildingDropdown(),
+                            ),
+                            // 3. Tombol Reset Cepat (Jika ada filter aktif)
+                            if (_filterStatus != null || _filterBuilding != null) ...[
+                              const SizedBox(width: 8),
+                              Tooltip(
+                                message: 'Reset Filter',
+                                child: InkWell(
+                                  onTap: () => setState(() {
+                                    _filterStatus = null;
+                                    _filterBuilding = null;
                                   }),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    height: 40,
+                                    width: 40,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFEE2E2),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: const Color(0xFFFCA5A5)),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Icon(
+                                      Icons.filter_alt_off_rounded,
+                                      size: 18,
+                                      color: Color(0xFFDC2626),
+                                    ),
+                                  ),
                                 ),
-                              );
-                            }),
+                              ),
+                            ],
                           ],
                         ),
                       ),
-
-                      // Filter Gedung jika pada Tab Semua Mahasiswa
-                      if (_selectedTab == 1) ...[
-                        const SizedBox(height: 4),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                          child: Row(
-                            children: [
-                              ChoiceChip(
-                                label: const Text('Semua Gedung'),
-                                selected: _filterBuilding == null,
-                                onSelected: (_) => setState(() => _filterBuilding = null),
-                              ),
-                              const SizedBox(width: 8),
-                              ...FacilityMockData.buildings.map((bldg) {
-                                final isSelected = _filterBuilding == bldg;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(bldg),
-                                    selected: isSelected,
-                                    selectedColor: AppTheme.primaryContainer,
-                                    labelStyle: TextStyle(
-                                      color: isSelected ? AppTheme.primary : AppTheme.textSecondary,
-                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                    ),
-                                    onSelected: (val) => setState(() {
-                                      _filterBuilding = val ? bldg : null;
-                                    }),
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
@@ -1072,6 +1047,253 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildStatusDropdown(List<ReportStatus> availableStatuses) {
+    final hasFilter = _filterStatus != null;
+    final activeColor = hasFilter ? _filterStatus!.color : AppTheme.textSecondary;
+    final activeBg = hasFilter ? _filterStatus!.containerColor : const Color(0xFFF8FAFC);
+    final activeBorder = hasFilter ? _filterStatus!.color : AppTheme.border;
+
+    return Theme(
+      data: Theme.of(context).copyWith(
+        popupMenuTheme: const PopupMenuThemeData(
+          surfaceTintColor: Colors.transparent,
+        ),
+      ),
+      child: PopupMenuButton<ReportStatus?>(
+        tooltip: 'Pilih Status',
+        position: PopupMenuPosition.under,
+        offset: const Offset(0, 6),
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppTheme.border),
+        ),
+        color: Colors.white,
+        onSelected: (st) => setState(() => _filterStatus = st),
+        itemBuilder: (context) {
+          return [
+            PopupMenuItem<ReportStatus?>(
+              value: null,
+              child: Row(
+                children: [
+                  Icon(
+                    _filterStatus == null ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                    color: _filterStatus == null ? AppTheme.primary : AppTheme.textSecondary.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Semua Status',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _filterStatus == null ? FontWeight.bold : FontWeight.normal,
+                        color: _filterStatus == null ? AppTheme.primary : AppTheme.textPrimary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(height: 1),
+            ...availableStatuses.map((st) {
+              final isSelected = _filterStatus == st;
+              return PopupMenuItem<ReportStatus?>(
+                value: st,
+                child: Row(
+                  children: [
+                    Icon(
+                      isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                      size: 18,
+                      color: isSelected ? st.color : AppTheme.textSecondary.withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: st.color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        st.label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          color: isSelected ? st.color : AppTheme.textPrimary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ];
+        },
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: activeBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: activeBorder, width: hasFilter ? 1.5 : 1),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                hasFilter ? _filterStatus!.icon : Icons.filter_list_rounded,
+                size: 16,
+                color: activeColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _filterStatus?.label ?? 'Semua Status',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: hasFilter ? FontWeight.bold : FontWeight.w600,
+                    color: hasFilter ? _filterStatus!.color : AppTheme.textPrimary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: activeColor,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBuildingDropdown() {
+    final hasFilter = _filterBuilding != null;
+    final activeColor = hasFilter ? AppTheme.primary : AppTheme.textSecondary;
+    final activeBg = hasFilter ? AppTheme.primaryContainer : const Color(0xFFF8FAFC);
+    final activeBorder = hasFilter ? AppTheme.primary : AppTheme.border;
+
+    return Theme(
+      data: Theme.of(context).copyWith(
+        popupMenuTheme: const PopupMenuThemeData(
+          surfaceTintColor: Colors.transparent,
+        ),
+      ),
+      child: PopupMenuButton<String?>(
+        tooltip: 'Pilih Gedung',
+        position: PopupMenuPosition.under,
+        offset: const Offset(0, 6),
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppTheme.border),
+        ),
+        color: Colors.white,
+        onSelected: (bldg) => setState(() => _filterBuilding = bldg),
+        itemBuilder: (context) {
+          return [
+            PopupMenuItem<String?>(
+              value: null,
+              child: Row(
+                children: [
+                  Icon(
+                    _filterBuilding == null ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                    color: _filterBuilding == null ? AppTheme.primary : AppTheme.textSecondary.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Semua Gedung',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _filterBuilding == null ? FontWeight.bold : FontWeight.normal,
+                        color: _filterBuilding == null ? AppTheme.primary : AppTheme.textPrimary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(height: 1),
+            ...FacilityMockData.buildings.map((bldg) {
+              final isSelected = _filterBuilding == bldg;
+              return PopupMenuItem<String?>(
+                value: bldg,
+                child: Row(
+                  children: [
+                    Icon(
+                      isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                      size: 18,
+                      color: isSelected ? AppTheme.primary : AppTheme.textSecondary.withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.business_outlined, size: 16, color: AppTheme.textSecondary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        bldg,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          color: isSelected ? AppTheme.primary : AppTheme.textPrimary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ];
+        },
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: activeBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: activeBorder, width: hasFilter ? 1.5 : 1),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.location_city_rounded,
+                size: 16,
+                color: activeColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _filterBuilding ?? 'Semua Gedung',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: hasFilter ? FontWeight.bold : FontWeight.w600,
+                    color: hasFilter ? AppTheme.primary : AppTheme.textPrimary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: activeColor,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
