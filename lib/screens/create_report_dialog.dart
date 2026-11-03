@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../data/facility_mock_data.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
@@ -8,8 +7,13 @@ import 'report_detail_screen.dart';
 
 class CreateReportScreen extends StatefulWidget {
   final FacilityRepository repository;
+  final String? initialTitle;
 
-  const CreateReportScreen({super.key, required this.repository});
+  const CreateReportScreen({
+    super.key,
+    required this.repository,
+    this.initialTitle,
+  });
 
   @override
   State<CreateReportScreen> createState() => _CreateReportScreenState();
@@ -19,9 +23,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   final _formKey = GlobalKey<FormState>();
 
   FacilityCategory? _selectedCategory;
-  String _selectedBuilding = FacilityMockData.buildings.first;
+  late String _selectedBuilding;
   final _roomController = TextEditingController();
-  final _titleController = TextEditingController();
+  late final TextEditingController _titleController;
   final _descController = TextEditingController();
 
   ReportPriority _selectedPriority = ReportPriority.sedang;
@@ -31,7 +35,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedCategory = FacilityMockData.categories.first;
+    final categories = widget.repository.categories;
+    final buildings = widget.repository.buildings;
+    _selectedCategory = categories.isNotEmpty ? categories.first : null;
+    _selectedBuilding = buildings.isNotEmpty ? buildings.first : '';
+    _titleController = TextEditingController(text: widget.initialTitle ?? '');
   }
 
   Future<void> _pickPhoto() async {
@@ -66,9 +74,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     _roomController.clear();
     _titleController.clear();
     _descController.clear();
+    final categories = widget.repository.categories;
+    final buildings = widget.repository.buildings;
     setState(() {
-      _selectedCategory = FacilityMockData.categories.first;
-      _selectedBuilding = FacilityMockData.buildings.first;
+      _selectedCategory = categories.isNotEmpty ? categories.first : null;
+      _selectedBuilding = buildings.isNotEmpty ? buildings.first : '';
       _selectedPriority = ReportPriority.sedang;
       _attachedPhotos.clear();
     });
@@ -110,40 +120,42 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
             ],
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Kode Laporan: ${report.code}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Laporan kerusakan di ${report.building} (${report.room}) telah masuk ke antrian sarpras dengan status Dilaporkan.',
-                style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(8),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Kode Laporan: ${report.code}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.priority_high, size: 16, color: AppTheme.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Tingkat Urgensi: ${_selectedPriority.label}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                const SizedBox(height: 6),
+                Text(
+                  'Laporan kerusakan di ${report.building} (${report.room}) telah masuk ke antrian sarpras dengan status Dilaporkan.',
+                  style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.priority_high, size: 16, color: AppTheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Tingkat Urgensi: ${_selectedPriority.label}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -186,8 +198,46 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           );
 
     return Scaffold(
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        title: const Text('Buat Laporan Kerusakan'),
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        backgroundColor: AppTheme.surface,
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppTheme.primaryContainer,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
+              ),
+              child: const Icon(Icons.add_task_rounded, color: AppTheme.primaryDark, size: 20),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Buat Laporan Kerusakan',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
+                  ),
+                  Text(
+                    'Layanan Pelaporan Fasilitas Kampus UM',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -205,7 +255,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: FacilityMockData.categories.map((cat) {
+                children: widget.repository.categories.map((cat) {
                   final isSelected = _selectedCategory?.id == cat.id;
                   return ChoiceChip(
                     avatar: Icon(
@@ -236,13 +286,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 8),
 
-              // Dropdown Gedung (Gedung Putih, Gedung Chengho, Gedung FEB, Gedung Teknik, Domain Radio)
+              // Dropdown Gedung
               const Text('Gedung Kampus', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               DropdownButtonFormField<String>(
                 isExpanded: true,
-                initialValue: _selectedBuilding,
-                items: FacilityMockData.buildings.map((bldg) {
+                initialValue: widget.repository.buildings.contains(_selectedBuilding)
+                    ? _selectedBuilding
+                    : (widget.repository.buildings.isNotEmpty ? widget.repository.buildings.first : null),
+                items: widget.repository.buildings.map((bldg) {
                   return DropdownMenuItem(
                     value: bldg,
                     child: Text(bldg, overflow: TextOverflow.ellipsis, maxLines: 1),
@@ -558,14 +610,23 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
               const SizedBox(height: 24),
 
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  foregroundColor: Colors.white,
+              SizedBox(
+                height: 52,
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryDark,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 2,
+                    shadowColor: AppTheme.primary.withValues(alpha: 0.35),
+                  ),
+                  icon: const Icon(Icons.send_rounded, size: 18),
+                  label: const Text('Kirim Laporan Kerusakan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  onPressed: _submitReport,
                 ),
-                icon: const Icon(Icons.send_rounded, size: 18),
-                label: const Text('Kirim Laporan Kerusakan'),
-                onPressed: _submitReport,
               ),
               const SizedBox(height: 20),
             ],

@@ -1055,11 +1055,14 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 if (isAdmin) ...[
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.primaryDark,
                       foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(50),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      elevation: 0,
                     ),
-                    icon: const Icon(Icons.edit_note, size: 20),
-                    label: const Text('Perbarui Status Laporan (Admin Sarpras)'),
+                    icon: const Icon(Icons.edit_note_rounded, size: 20),
+                    label: const Text('Perbarui Status Laporan (Admin Sarpras)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                     onPressed: () => _showAdminStatusUpdateModal(report),
                   ),
                   const SizedBox(height: 16),
@@ -1071,11 +1074,14 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         Expanded(
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primary,
+                              backgroundColor: AppTheme.primaryDark,
                               foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                              elevation: 0,
                             ),
-                            icon: const Icon(Icons.check_circle_outline, size: 18),
-                            label: const Text('Konfirmasi Selesai'),
+                            icon: const Icon(Icons.check_circle_rounded, size: 18),
+                            label: const Text('Konfirmasi Selesai', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                             onPressed: () => _showStudentRatingDialog(report),
                           ),
                         ),
@@ -1084,10 +1090,12 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppTheme.accent,
-                              side: const BorderSide(color: AppTheme.accent),
+                              side: const BorderSide(color: AppTheme.accent, width: 1.5),
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                             ),
-                            icon: const Icon(Icons.replay, size: 18),
-                            label: const Text('Buka Kembali'),
+                            icon: const Icon(Icons.replay_rounded, size: 18),
+                            label: const Text('Buka Kembali', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                             onPressed: () => _showStudentReopenDialog(report),
                           ),
                         ),
@@ -1098,10 +1106,12 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.urgentRed,
-                        side: const BorderSide(color: AppTheme.urgentRed),
+                        side: const BorderSide(color: AppTheme.urgentRed, width: 1.2),
+                        minimumSize: const Size.fromHeight(46),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Batalkan Laporan Ini'),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: const Text('Batalkan Laporan Ini', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                       onPressed: () {
                         widget.repository.cancelReportByStudent(report.id);
                         ScaffoldMessenger.of(context).showSnackBar(

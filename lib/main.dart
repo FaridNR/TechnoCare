@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'models/facility_models.dart';
 import 'screens/admin_students_screen.dart';
 import 'screens/admin_views.dart';
 import 'screens/create_report_dialog.dart';
@@ -77,21 +78,26 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
     final isStudent = user?.isMahasiswa ?? true;
 
     return Scaffold(
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
+        titleSpacing: 16,
+        backgroundColor: AppTheme.surface,
+        elevation: 0,
         title: Row(
           children: [
             Container(
-              width: 32,
-              height: 32,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: AppTheme.border, width: 1),
+                border: Border.all(color: AppTheme.border, width: 1.5),
+                boxShadow: AppTheme.cardShadow,
               ),
               child: ClipOval(
                 child: Image.asset(
                   'assets/images/logo_mulia.png',
                   fit: BoxFit.cover,
-                  errorBuilder: (ctx, err, stack) => const Icon(Icons.apartment, size: 20, color: AppTheme.primary),
+                  errorBuilder: (ctx, err, stack) => const Icon(Icons.school, size: 20, color: AppTheme.primary),
                 ),
               ),
             ),
@@ -99,17 +105,27 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
                     'TechnoCare',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                      letterSpacing: -0.2,
+                    ),
                   ),
                   Text(
-                    'Universitas Mulia Balikpapan',
-                    style: TextStyle(
+                    'Halo, ${user?.name ?? "Mahasiswa"}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
                       fontSize: 11,
-                      color: AppTheme.textSecondary.withValues(alpha: 0.9),
-                      fontWeight: FontWeight.normal,
+                      color: AppTheme.textSecondary,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -118,44 +134,52 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
           ],
         ),
         actions: [
-          // Badge Role Pengguna
+          // Badge Role Pengguna (Organic Soft Capsule)
           Container(
             margin: const EdgeInsets.symmetric(vertical: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: isStudent ? AppTheme.primaryContainer : AppTheme.secondary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              border: Border.all(
+                color: isStudent ? const Color(0xFFA7F3D0) : AppTheme.secondary.withValues(alpha: 0.3),
+                width: 1,
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  isStudent ? Icons.school : Icons.admin_panel_settings,
+                  isStudent ? Icons.school_rounded : Icons.admin_panel_settings_rounded,
                   size: 13,
-                  color: isStudent ? AppTheme.primary : AppTheme.secondary,
+                  color: isStudent ? AppTheme.primaryDark : AppTheme.secondary,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 5),
                 Text(
                   isStudent ? 'Mahasiswa' : 'Admin Sarpras',
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isStudent ? AppTheme.primary : AppTheme.secondary,
+                    fontWeight: FontWeight.w700,
+                    color: isStudent ? AppTheme.primaryDark : AppTheme.secondary,
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 4),
 
           // Tombol Notifikasi In-App dengan Badge Merah
-          IconButton(
-            icon: Badge(
-              isLabelVisible: widget.repository.unreadNotificationCount > 0,
-              label: Text('${widget.repository.unreadNotificationCount}'),
-              backgroundColor: AppTheme.urgentRed,
-              child: const Icon(Icons.notifications_outlined),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              icon: Badge(
+                isLabelVisible: widget.repository.unreadNotificationCount > 0,
+                label: Text('${widget.repository.unreadNotificationCount}'),
+                backgroundColor: AppTheme.urgentRed,
+                child: const Icon(Icons.notifications_outlined, color: AppTheme.textPrimary),
+              ),
+              onPressed: () => NotificationSheet.show(context, widget.repository),
             ),
-            onPressed: () => NotificationSheet.show(context, widget.repository),
           ),
         ],
       ),
@@ -179,73 +203,201 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                 AdminDashboardScreen(repository: widget.repository),
                 AdminStudentsScreen(repository: widget.repository),
                 AdminStatsScreen(repository: widget.repository),
-                const AdminMasterDataScreen(),
+                AdminMasterDataScreen(repository: widget.repository),
                 ProfileScreen(repository: widget.repository),
               ],
             ),
-      bottomNavigationBar: isStudent
-          ? NavigationBar(
-              selectedIndex: _currentStudentIndex,
-              onDestinationSelected: (idx) => setState(() => _currentStudentIndex = idx),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home, color: AppTheme.primary),
-                  label: 'Beranda',
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: AppTheme.border, width: 1.2),
+            boxShadow: AppTheme.floatingDockShadow,
+          ),
+          child: Row(
+            children: isStudent
+                ? [
+                    _buildDockItem(
+                      index: 0,
+                      selectedIndex: _currentStudentIndex,
+                      icon: Icons.home_rounded,
+                      label: 'Beranda',
+                      onTap: () => setState(() => _currentStudentIndex = 0),
+                    ),
+                    _buildDockItem(
+                      index: 1,
+                      selectedIndex: _currentStudentIndex,
+                      icon: Icons.assignment_rounded,
+                      label: 'Laporan',
+                      onTap: () => setState(() => _currentStudentIndex = 1),
+                    ),
+                    // Central Floating Action Button (Lapor Baru)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CreateReportScreen(repository: widget.repository),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF15803D), Color(0xFF0F4A25)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            shape: BoxShape.circle,
+                            boxShadow: AppTheme.glowButtonShadow,
+                          ),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            color: Colors.white,
+                            size: 26,
+                          ),
+                        ),
+                      ),
+                    ),
+                    _buildDockItem(
+                      index: 3,
+                      selectedIndex: _currentStudentIndex,
+                      icon: Icons.menu_book_rounded,
+                      label: 'Panduan',
+                      onTap: () => setState(() => _currentStudentIndex = 3),
+                    ),
+                    _buildDockItem(
+                      index: 4,
+                      selectedIndex: _currentStudentIndex,
+                      icon: Icons.person_rounded,
+                      label: 'Profil',
+                      onTap: () => setState(() => _currentStudentIndex = 4),
+                    ),
+                  ]
+                : [
+                    _buildDockItem(
+                      index: 0,
+                      selectedIndex: _currentAdminIndex,
+                      icon: Icons.inbox_rounded,
+                      label: 'Antrian',
+                      badgeCount: widget.repository.reports.where((r) => r.status == ReportStatus.dilaporkan).length,
+                      onTap: () => setState(() => _currentAdminIndex = 0),
+                    ),
+                    _buildDockItem(
+                      index: 1,
+                      selectedIndex: _currentAdminIndex,
+                      icon: Icons.people_alt_rounded,
+                      label: 'Mahasiswa',
+                      onTap: () => setState(() => _currentAdminIndex = 1),
+                    ),
+                    _buildDockItem(
+                      index: 2,
+                      selectedIndex: _currentAdminIndex,
+                      icon: Icons.insights_rounded,
+                      label: 'Statistik',
+                      onTap: () => setState(() => _currentAdminIndex = 2),
+                    ),
+                    _buildDockItem(
+                      index: 3,
+                      selectedIndex: _currentAdminIndex,
+                      icon: Icons.domain_rounded,
+                      label: 'Gedung',
+                      onTap: () => setState(() => _currentAdminIndex = 3),
+                    ),
+                    _buildDockItem(
+                      index: 4,
+                      selectedIndex: _currentAdminIndex,
+                      icon: Icons.account_circle_rounded,
+                      label: 'Profil',
+                      onTap: () => setState(() => _currentAdminIndex = 4),
+                    ),
+                  ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDockItem({
+    required int index,
+    required int selectedIndex,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    int? badgeCount,
+  }) {
+    final isSelected = index == selectedIndex;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppTheme.primaryContainer : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: isSelected ? AppTheme.primaryDark : AppTheme.textSecondary,
+                    ),
+                  ),
+                  if (badgeCount != null && badgeCount > 0)
+                    Positioned(
+                      top: -2,
+                      right: 2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: AppTheme.urgentRed,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: Text(
+                          badgeCount > 99 ? '99+' : '$badgeCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                  color: isSelected ? AppTheme.primaryDark : AppTheme.textSecondary,
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.assignment_outlined),
-                  selectedIcon: Icon(Icons.assignment, color: AppTheme.primary),
-                  label: 'Laporan',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.add_circle_outline),
-                  selectedIcon: Icon(Icons.add_circle, color: AppTheme.primary),
-                  label: 'Lapor Baru',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.help_outline),
-                  selectedIcon: Icon(Icons.help, color: AppTheme.primary),
-                  label: 'Panduan',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person, color: AppTheme.primary),
-                  label: 'Profil',
-                ),
-              ],
-            )
-          : NavigationBar(
-              selectedIndex: _currentAdminIndex,
-              onDestinationSelected: (idx) => setState(() => _currentAdminIndex = idx),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.view_list_outlined),
-                  selectedIcon: Icon(Icons.view_list, color: AppTheme.secondary),
-                  label: 'Antrian',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people, color: AppTheme.secondary),
-                  label: 'Mahasiswa',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.bar_chart_outlined),
-                  selectedIcon: Icon(Icons.bar_chart, color: AppTheme.secondary),
-                  label: 'Statistik',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.business_outlined),
-                  selectedIcon: Icon(Icons.business, color: AppTheme.secondary),
-                  label: 'Gedung',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person, color: AppTheme.secondary),
-                  label: 'Profil',
-                ),
-              ],
-            ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

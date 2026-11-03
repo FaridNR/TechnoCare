@@ -7,6 +7,8 @@ class FacilityRepository extends ChangeNotifier {
   final List<AppUser> _users = [];
   final List<FacilityReport> _reports = [];
   final List<InAppNotification> _notifications = [];
+  final List<String> _buildings = [];
+  final List<FacilityCategory> _categories = [];
 
   AppUser? _currentUser;
   bool _isRememberLogin = false;
@@ -17,6 +19,8 @@ class FacilityRepository extends ChangeNotifier {
     _users.addAll(FacilityMockData.initialUsers());
     _reports.addAll(FacilityMockData.initialReports());
     _notifications.addAll(FacilityMockData.initialNotifications());
+    _buildings.addAll(FacilityMockData.buildings);
+    _categories.addAll(FacilityMockData.categories);
     // Aplikasi selalu mulai dari halaman Login terlebih dahulu
     _currentUser = null;
   }
@@ -33,6 +37,8 @@ class FacilityRepository extends ChangeNotifier {
   List<AppUser> get students => List.unmodifiable(_users.where((u) => u.isMahasiswa).toList());
   List<FacilityReport> get reports => List.unmodifiable(_reports);
   List<InAppNotification> get notifications => List.unmodifiable(_notifications);
+  List<String> get buildings => List.unmodifiable(_buildings);
+  List<FacilityCategory> get categories => List.unmodifiable(_categories);
 
   /// Semua laporan dari semua mahasiswa yang berstatus Diproses, Diperbaiki, atau Selesai
   List<FacilityReport> get allCampusProcessedReports {
@@ -58,7 +64,10 @@ class FacilityRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<bool> login(
+  LoginStatus _lastLoginStatus = LoginStatus.success;
+  LoginStatus get lastLoginStatus => _lastLoginStatus;
+
+  Future<LoginStatus> loginDetailed(
     String username,
     String password, {
     bool rememberLogin = false,
@@ -66,35 +75,59 @@ class FacilityRepository extends ChangeNotifier {
     final cleanUsername = username.trim().toLowerCase();
     final cleanPassword = password.trim();
 
-    try {
-      final user = _users.firstWhere(
-        (u) => u.username.toLowerCase() == cleanUsername && u.password == cleanPassword,
-      );
-      _currentUser = user;
-      _isRememberLogin = rememberLogin;
+    final user = _users.cast<AppUser?>().firstWhere(
+      (u) =>
+          u?.username.toLowerCase() == cleanUsername ||
+          (u?.nim != null && u?.nim!.toLowerCase() == cleanUsername),
+      orElse: () => null,
+    );
 
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        if (rememberLogin) {
-          await prefs.setBool('cc_remember_login', true);
-          await prefs.setString('cc_saved_username', username.trim());
-          await prefs.setString('cc_saved_password', password.trim());
-          _savedUsername = username.trim();
-          _savedPassword = password.trim();
-        } else {
-          await prefs.remove('cc_remember_login');
-          await prefs.remove('cc_saved_username');
-          await prefs.remove('cc_saved_password');
-          _savedUsername = null;
-          _savedPassword = null;
-        }
-      } catch (_) {}
-
-      notifyListeners();
-      return true;
-    } catch (_) {
-      return false;
+    if (user == null) {
+      _lastLoginStatus = LoginStatus.nimSalah;
+      return LoginStatus.nimSalah;
     }
+
+    if (user.password != cleanPassword) {
+      _lastLoginStatus = LoginStatus.passwordSalah;
+      return LoginStatus.passwordSalah;
+    }
+
+    _currentUser = user;
+    _isRememberLogin = rememberLogin;
+    _lastLoginStatus = LoginStatus.success;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (rememberLogin) {
+        await prefs.setBool('cc_remember_login', true);
+        await prefs.setString('cc_saved_username', username.trim());
+        await prefs.setString('cc_saved_password', password.trim());
+        _savedUsername = username.trim();
+        _savedPassword = password.trim();
+      } else {
+        await prefs.remove('cc_remember_login');
+        await prefs.remove('cc_saved_username');
+        await prefs.remove('cc_saved_password');
+        _savedUsername = null;
+        _savedPassword = null;
+      }
+    } catch (_) {}
+
+    notifyListeners();
+    return LoginStatus.success;
+  }
+
+  Future<bool> login(
+    String username,
+    String password, {
+    bool rememberLogin = false,
+  }) async {
+    final status = await loginDetailed(
+      username,
+      password,
+      rememberLogin: rememberLogin,
+    );
+    return status == LoginStatus.success;
   }
 
   void logout() {
@@ -149,12 +182,27 @@ class FacilityRepository extends ChangeNotifier {
     required String name,
     required String kelas,
     required String prodi,
+    String? newPassword,
   }) {
     try {
       final student = _users.firstWhere((u) => u.id == id);
       student.name = name.trim();
       student.kelas = kelas.trim().toUpperCase();
       student.prodi = prodi.trim();
+      if (newPassword != null && newPassword.trim().isNotEmpty) {
+        student.password = newPassword.trim();
+      }
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool setStudentPassword(String id, String newPassword) {
+    try {
+      final student = _users.firstWhere((u) => u.id == id);
+      student.password = newPassword.trim();
       notifyListeners();
       return true;
     } catch (_) {
@@ -179,6 +227,145 @@ class FacilityRepository extends ChangeNotifier {
   void deleteStudent(String id) {
     _users.removeWhere((u) => u.id == id);
     notifyListeners();
+  }
+
+  // ==========================================
+  // MANAJEMEN MASTER GEDUNG (ADMIN)
+  // ==========================================
+  bool addBuilding(String name) {
+    final clean = name.trim();
+    if (clean.isEmpty) return false;
+    final exists = _buildings.any((b) => b.toLowerCase() == clean.toLowerCase());
+    if (exists) return false;
+    _buildings.add(clean);
+    notifyListeners();
+    return true;
+  }
+
+  bool updateBuilding(String oldName, String newName) {
+    final clean = newName.trim();
+    if (clean.isEmpty) return false;
+    final idx = _buildings.indexOf(oldName);
+    if (idx == -1) return false;
+
+    if (oldName.toLowerCase() != clean.toLowerCase() &&
+        _buildings.any((b) => b.toLowerCase() == clean.toLowerCase())) {
+      return false;
+    }
+
+    _buildings[idx] = clean;
+    // Sinkronisasi laporan yang merujuk ke gedung lama
+    for (int i = 0; i < _reports.length; i++) {
+      if (_reports[i].building == oldName) {
+        _reports[i] = FacilityReport(
+          id: _reports[i].id,
+          code: _reports[i].code,
+          reporterName: _reports[i].reporterName,
+          reporterNim: _reports[i].reporterNim,
+          categoryId: _reports[i].categoryId,
+          categoryName: _reports[i].categoryName,
+          building: clean,
+          room: _reports[i].room,
+          title: _reports[i].title,
+          description: _reports[i].description,
+          priority: _reports[i].priority,
+          status: _reports[i].status,
+          assignedTechnician: _reports[i].assignedTechnician,
+          photos: _reports[i].photos,
+          proofPhotos: _reports[i].proofPhotos,
+          createdAt: _reports[i].createdAt,
+          updatedAt: _reports[i].updatedAt,
+          resolvedAt: _reports[i].resolvedAt,
+          timeline: _reports[i].timeline,
+          rating: _reports[i].rating,
+          ratingComment: _reports[i].ratingComment,
+          meTooCount: _reports[i].meTooCount,
+        );
+      }
+    }
+    notifyListeners();
+    return true;
+  }
+
+  bool deleteBuilding(String name) {
+    if (_buildings.length <= 1) return false; // Minimal ada 1 gedung tersisa
+    final removed = _buildings.remove(name);
+    if (removed) {
+      notifyListeners();
+    }
+    return removed;
+  }
+
+  // ==========================================
+  // MANAJEMEN MASTER KATEGORI FASILITAS (ADMIN)
+  // ==========================================
+  bool addCategory({required String name, IconData icon = Icons.category_outlined}) {
+    final clean = name.trim();
+    if (clean.isEmpty) return false;
+    final exists = _categories.any((c) => c.name.toLowerCase() == clean.toLowerCase());
+    if (exists) return false;
+
+    final id = 'cat_${DateTime.now().millisecondsSinceEpoch}';
+    _categories.add(FacilityCategory(id: id, name: clean, icon: icon));
+    notifyListeners();
+    return true;
+  }
+
+  bool updateCategory({required String id, required String newName, IconData? newIcon}) {
+    final clean = newName.trim();
+    if (clean.isEmpty) return false;
+    final idx = _categories.indexWhere((c) => c.id == id);
+    if (idx == -1) return false;
+
+    final oldCat = _categories[idx];
+    _categories[idx] = FacilityCategory(
+      id: id,
+      name: clean,
+      icon: newIcon ?? oldCat.icon,
+    );
+
+    // Sinkronisasi nama kategori pada laporan
+    for (int i = 0; i < _reports.length; i++) {
+      if (_reports[i].categoryId == id) {
+        _reports[i] = FacilityReport(
+          id: _reports[i].id,
+          code: _reports[i].code,
+          reporterName: _reports[i].reporterName,
+          reporterNim: _reports[i].reporterNim,
+          categoryId: id,
+          categoryName: clean,
+          building: _reports[i].building,
+          room: _reports[i].room,
+          title: _reports[i].title,
+          description: _reports[i].description,
+          priority: _reports[i].priority,
+          status: _reports[i].status,
+          assignedTechnician: _reports[i].assignedTechnician,
+          photos: _reports[i].photos,
+          proofPhotos: _reports[i].proofPhotos,
+          createdAt: _reports[i].createdAt,
+          updatedAt: _reports[i].updatedAt,
+          resolvedAt: _reports[i].resolvedAt,
+          timeline: _reports[i].timeline,
+          rating: _reports[i].rating,
+          ratingComment: _reports[i].ratingComment,
+          meTooCount: _reports[i].meTooCount,
+        );
+      }
+    }
+    notifyListeners();
+    return true;
+  }
+
+  bool deleteCategory(String id) {
+    if (_categories.length <= 1) return false; // Minimal ada 1 kategori tersisa
+    final initialLength = _categories.length;
+    _categories.removeWhere((c) => c.id == id);
+    if (_categories.length < initialLength) {
+      notifyListeners();
+      return true;
+    }
+    return false;
   }
 
   void markNotificationsAsRead() {

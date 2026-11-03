@@ -91,11 +91,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
 
         return Scaffold(
+          backgroundColor: AppTheme.background,
           appBar: AppBar(
-            title: const Text('Profil Pengguna'),
+            elevation: 0,
+            scrolledUnderElevation: 1,
+            backgroundColor: AppTheme.surface,
+            title: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                  ),
+                  child: Icon(
+                    user.isMahasiswa ? Icons.person_rounded : Icons.admin_panel_settings_rounded,
+                    color: AppTheme.primaryDark,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Profil Pengguna',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
+                      ),
+                      Text(
+                        user.isMahasiswa ? 'Akun Mahasiswa UM' : 'Pengelola Sarpras UM',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.logout, color: AppTheme.urgentRed),
+                icon: const Icon(Icons.logout_rounded, color: AppTheme.urgentRed),
                 tooltip: 'Logout',
                 onPressed: _confirmLogout,
               ),
@@ -108,30 +150,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 // Card Identitas Profil
                 Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: const BorderSide(color: AppTheme.border, width: 1.2),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
                       children: [
                         Container(
-                          width: 64,
-                          height: 64,
+                          width: 60,
+                          height: 60,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: user.isMahasiswa
                                 ? AppTheme.primaryContainer
-                                : AppTheme.secondary.withValues(alpha: 0.15),
+                                : const Color(0xFFDCFCE7),
                             border: Border.all(
                               color: user.isMahasiswa
-                                  ? AppTheme.primary.withValues(alpha: 0.3)
-                                  : AppTheme.secondary.withValues(alpha: 0.3),
+                                  ? const Color(0xFFA7F3D0)
+                                  : AppTheme.primary,
                               width: 2,
                             ),
                           ),
                           child: Center(
                             child: Icon(
-                              user.isMahasiswa ? Icons.person : Icons.admin_panel_settings,
-                              size: 36,
-                              color: user.isMahasiswa ? AppTheme.primary : AppTheme.secondary,
+                              user.isMahasiswa ? Icons.person_rounded : Icons.admin_panel_settings_rounded,
+                              size: 32,
+                              color: user.isMahasiswa ? AppTheme.primaryDark : AppTheme.primaryDark,
                             ),
                           ),
                         ),
@@ -144,35 +191,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 user.name,
                                 style: const TextStyle(
                                   fontSize: 16,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w800,
                                   color: AppTheme.textPrimary,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: user.isMahasiswa ? AppTheme.primaryContainer : AppTheme.secondary.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  user.isMahasiswa ? 'Mahasiswa Aktif' : 'Administrator Sarpras',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: user.isMahasiswa ? AppTheme.primary : AppTheme.secondary,
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: user.isMahasiswa ? AppTheme.primaryContainer : AppTheme.primaryDark,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      user.isMahasiswa ? 'Mahasiswa Aktif' : 'Biro Sarpras UM',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: user.isMahasiswa ? AppTheme.primaryDark : Colors.white,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  if (!user.isMahasiswa) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.primaryContainer,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Text(
+                                        'Admin Utama',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                               if (user.isMahasiswa) ...[
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 6),
                                 Text(
-                                  'NIM: ${user.nim ?? "-"}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  'NIM: ${user.nim ?? "-"} • Kelas ${user.kelas ?? "-"}',
+                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
                                 ),
                                 Text(
-                                  '${user.prodi ?? "-"} • Kelas ${user.kelas ?? "-"}',
+                                  user.prodi ?? "S1 Informatika",
                                   style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                ),
+                              ] else ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Username: ${user.username} • Akses Penuh Sistem',
+                                  style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
                                 ),
                               ],
                             ],
@@ -182,10 +257,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
 
                 // Card Ubah Password
                 Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: const BorderSide(color: AppTheme.border, width: 1.2),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Form(
@@ -286,31 +366,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           const SizedBox(height: 18),
 
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primary,
-                              foregroundColor: Colors.white,
+                          SizedBox(
+                            height: 48,
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryDark,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                elevation: 2,
+                                shadowColor: AppTheme.primary.withValues(alpha: 0.35),
+                              ),
+                              icon: const Icon(Icons.save_outlined, size: 18),
+                              label: const Text('Simpan Password Baru'),
+                              onPressed: _handleChangePassword,
                             ),
-                            icon: const Icon(Icons.save_outlined, size: 18),
-                            label: const Text('Simpan Password Baru'),
-                            onPressed: _handleChangePassword,
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 // Tombol Logout Merah
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.urgentRed,
-                    side: const BorderSide(color: AppTheme.urgentRed),
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.urgentRed,
+                      side: const BorderSide(color: AppTheme.urgentRed, width: 1.2),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    icon: const Icon(Icons.logout, size: 18),
+                    label: const Text('Keluar dari Akun (Logout)', style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: _confirmLogout,
                   ),
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: const Text('Keluar dari Akun (Logout)'),
-                  onPressed: _confirmLogout,
                 ),
                 const SizedBox(height: 24),
               ],

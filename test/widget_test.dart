@@ -274,4 +274,118 @@ void main() {
     expect(find.text('Kipas Angin Rusak'), findsNothing);
     expect(find.text('Kipas angin mengeluarkan asap.'), findsNothing);
   });
+
+  testWidgets('Login screen uses NIM label and no NIM/Nama or NIM/Username', (WidgetTester tester) async {
+    await tester.pumpWidget(const TechnoCareApp());
+    await tester.pumpAndSettle();
+
+    // Pastikan label input adalah NIM dan bukan NIM / Username atau NIM/Nama
+    expect(find.text('NIM'), findsOneWidget);
+    expect(find.text('NIM / Username'), findsNothing);
+    expect(find.text('nim/nama'), findsNothing);
+  });
+
+  testWidgets('Login screen displays distinct error for wrong NIM vs wrong password', (WidgetTester tester) async {
+    await tester.pumpWidget(const TechnoCareApp());
+    await tester.pumpAndSettle();
+
+    final nimInput = find.widgetWithText(TextFormField, 'NIM');
+    final passInput = find.widgetWithText(TextFormField, 'Password');
+    final loginBtn = find.widgetWithText(ElevatedButton, 'Login');
+
+    // 1. Tes NIM salah
+    await tester.enterText(nimInput, '9999999');
+    await tester.enterText(passInput, 'somepassword');
+    await tester.ensureVisible(loginBtn);
+    await tester.tap(loginBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('NIM salah'), findsOneWidget);
+
+    // 2. Tes Password salah (NIM benar tapi password keliru)
+    await tester.enterText(nimInput, '2411001');
+    await tester.enterText(passInput, 'passwordngawur');
+    await tester.ensureVisible(loginBtn);
+    await tester.tap(loginBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Password salah'), findsOneWidget);
+  });
+
+  testWidgets('Admin Master Data building & category add, edit, and delete test', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    // Test direct repository operations
+    expect(repo.buildings.length, 5);
+    expect(repo.buildings.contains('Gedung Putih'), isTrue);
+
+    // 1. Tambah Gedung
+    final addBldgSuccess = repo.addBuilding('Gedung Lab Terpadu');
+    expect(addBldgSuccess, isTrue);
+    expect(repo.buildings.contains('Gedung Lab Terpadu'), isTrue);
+    expect(repo.buildings.length, 6);
+
+    // 2. Edit Gedung
+    final editBldgSuccess = repo.updateBuilding('Gedung Lab Terpadu', 'Gedung Riset & Lab Terpadu');
+    expect(editBldgSuccess, isTrue);
+    expect(repo.buildings.contains('Gedung Riset & Lab Terpadu'), isTrue);
+    expect(repo.buildings.contains('Gedung Lab Terpadu'), isFalse);
+
+    // 3. Hapus Gedung
+    final delBldgSuccess = repo.deleteBuilding('Gedung Riset & Lab Terpadu');
+    expect(delBldgSuccess, isTrue);
+    expect(repo.buildings.contains('Gedung Riset & Lab Terpadu'), isFalse);
+    expect(repo.buildings.length, 5);
+
+    // 4. Tambah Kategori
+    final initialCatCount = repo.categories.length;
+    final addCatSuccess = repo.addCategory(name: 'Lift & Eskalator', icon: Icons.elevator_rounded);
+    expect(addCatSuccess, isTrue);
+    expect(repo.categories.length, initialCatCount + 1);
+    final newCat = repo.categories.firstWhere((c) => c.name == 'Lift & Eskalator');
+
+    // 5. Edit Kategori
+    final editCatSuccess = repo.updateCategory(id: newCat.id, newName: 'Lift & Eskalator Kampus');
+    expect(editCatSuccess, isTrue);
+    expect(repo.categories.any((c) => c.name == 'Lift & Eskalator Kampus'), isTrue);
+
+    // 6. Hapus Kategori
+    final delCatSuccess = repo.deleteCategory(newCat.id);
+    expect(delCatSuccess, isTrue);
+    expect(repo.categories.length, initialCatCount);
+  });
+
+  testWidgets('Admin can edit student account and change forgotten password', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    final student = repo.students.firstWhere((s) => s.nim == '2411001');
+    expect(student.password, '2411001');
+
+    // 1. Admin ganti password langsung (lupa password)
+    final changePassOk = repo.setStudentPassword(student.id, 'RahasiaBaru2026');
+    expect(changePassOk, isTrue);
+    expect(student.password, 'RahasiaBaru2026');
+
+    // Mahasiswa bisa login dengan password baru
+    final loginOk = await repo.login('2411001', 'RahasiaBaru2026');
+    expect(loginOk, isTrue);
+    expect(repo.currentUser?.id, student.id);
+    repo.logout();
+
+    // 2. Admin edit profil mahasiswa sekaligus ganti password
+    final updateOk = repo.updateStudent(
+      id: student.id,
+      name: 'Farid Noor Rahman, S.Kom.',
+      kelas: 'IFB5J-ALUMNI',
+      prodi: 'S1 Informatika',
+      newPassword: 'PasswordUpdate123',
+    );
+    expect(updateOk, isTrue);
+    expect(student.name, 'Farid Noor Rahman, S.Kom.');
+    expect(student.kelas, 'IFB5J-ALUMNI');
+    expect(student.password, 'PasswordUpdate123');
+
+    // 3. Reset password ke default NIM
+    final resetOk = repo.resetStudentPassword(student.id);
+    expect(resetOk, isTrue);
+    expect(student.password, '2411001');
+  });
 }

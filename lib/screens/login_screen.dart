@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
 
@@ -59,19 +60,35 @@ class _LoginScreenState extends State<LoginScreen> {
       final username = _usernameController.text.trim();
       final password = _passwordController.text.trim();
 
-      final success = await widget.repository.login(
+      final status = await widget.repository.loginDetailed(
         username,
         password,
         rememberLogin: _rememberLogin,
       );
-      if (!success && mounted) {
+
+      if (status != LoginStatus.success && mounted) {
+        final message = status == LoginStatus.nimSalah
+            ? 'NIM salah. Akun atau NIM tidak terdaftar.'
+            : 'Password salah. Periksa kembali password kamu.';
+
+        ScaffoldMessenger.of(context).removeCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             backgroundColor: AppTheme.urgentRed,
-            content: Text(
-              'NIM / Username atau password salah. Periksa kembali akun kamu.',
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                ),
+              ],
             ),
-            duration: Duration(seconds: 3),
+            duration: const Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -144,16 +161,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 28),
 
-                  // Form Input Tunggal
+                  // Form Input Tunggal NIM
                   TextFormField(
                     controller: _usernameController,
                     decoration: const InputDecoration(
-                      labelText: 'NIM / Username',
-                      hintText: 'NIM mahasiswa atau username admin',
-                      prefixIcon: Icon(Icons.person_outline, size: 20),
+                      labelText: 'NIM',
+                      hintText: 'Masukkan NIM akun kamu',
+                      prefixIcon: Icon(Icons.badge_outlined, size: 20),
                     ),
                     validator: (val) =>
-                        (val == null || val.trim().isEmpty) ? 'NIM atau Username wajib diisi' : null,
+                        (val == null || val.trim().isEmpty) ? 'NIM wajib diisi' : null,
                   ),
                   const SizedBox(height: 14),
 
@@ -228,16 +245,24 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 18),
 
                   // Tombol Login
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: _handleLogin,
-                    child: const Text(
-                      'Login',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  SizedBox(
+                    height: 50,
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryDark,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        elevation: 2,
+                        shadowColor: AppTheme.primary.withValues(alpha: 0.35),
+                      ),
+                      onPressed: _handleLogin,
+                      child: const Text(
+                        'Login',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 24),

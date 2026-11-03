@@ -5,6 +5,12 @@ enum UserRole {
   admin,
 }
 
+enum LoginStatus {
+  success,
+  nimSalah,
+  passwordSalah,
+}
+
 enum ReportStatus {
   dilaporkan,
   diproses,

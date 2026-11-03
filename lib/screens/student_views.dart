@@ -1,13 +1,58 @@
 import 'package:flutter/material.dart';
-import '../data/facility_mock_data.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
 import 'create_report_dialog.dart';
 import 'report_detail_screen.dart';
 
+IconData getStudentCategoryIcon(String categoryId) {
+  switch (categoryId) {
+    case 'cat_ac':
+      return Icons.ac_unit_rounded;
+    case 'cat_net':
+      return Icons.wifi_rounded;
+    case 'cat_elec':
+      return Icons.lightbulb_outline_rounded;
+    case 'cat_proj':
+      return Icons.videocam_outlined;
+    case 'cat_furn':
+      return Icons.chair_outlined;
+    case 'cat_sani':
+      return Icons.water_drop_outlined;
+    case 'cat_bldg':
+      return Icons.door_front_door_outlined;
+    case 'cat_clean':
+      return Icons.cleaning_services_outlined;
+    default:
+      return Icons.build_circle_outlined;
+  }
+}
+
+Color getStudentCategoryColor(String categoryId) {
+  switch (categoryId) {
+    case 'cat_ac':
+      return const Color(0xFF0284C7); // Sky blue
+    case 'cat_net':
+      return const Color(0xFF4F46E5); // Indigo
+    case 'cat_elec':
+      return const Color(0xFFD97706); // Amber
+    case 'cat_proj':
+      return const Color(0xFF7C3AED); // Violet
+    case 'cat_furn':
+      return const Color(0xFFB45309); // Warm Brown
+    case 'cat_sani':
+      return const Color(0xFF0D9488); // Teal
+    case 'cat_bldg':
+      return const Color(0xFF475569); // Slate
+    case 'cat_clean':
+      return const Color(0xFF059669); // Emerald
+    default:
+      return const Color(0xFF15803D);
+  }
+}
+
 // ==========================================
-// 1. BERANDA MAHASISWA
+// 1. BERANDA MAHASISWA (GEN Z SIMPEL & ENERGIK)
 // ==========================================
 class StudentHomeScreen extends StatelessWidget {
   final FacilityRepository repository;
@@ -27,42 +72,51 @@ class StudentHomeScreen extends StatelessWidget {
         final user = repository.currentUser;
         final reports = repository.reports;
         final myReports = reports.where((r) => r.reporterNim == (user?.nim ?? '')).toList();
-
         final needsConfirmation = myReports.where((r) => r.status == ReportStatus.diperbaiki).toList();
+        final activeMyReports = myReports.where((r) => r.status != ReportStatus.selesai).length;
+
+        final campusProcessing = reports.where((r) => r.status == ReportStatus.diproses).length;
+        final campusRepaired = reports.where((r) => r.status == ReportStatus.diperbaiki).length;
+        final campusFinished = reports.where((r) => r.status == ReportStatus.selesai).length;
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Card Profil Mahasiswa & Kampus
+              // 1. Hero Identity Card (Deep Forest Green, Clean & Personal)
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF15803D), Color(0xFF059669)],
+                    colors: [Color(0xFF15803D), Color(0xFF0F4A25)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: AppTheme.cardShadow,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
+                        // Avatar Initial Circle
                         Container(
-                          width: 48,
-                          height: 48,
+                          width: 46,
+                          height: 46,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 1.5),
+                            color: Colors.white.withValues(alpha: 0.18),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 1.8),
                           ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/images/logo_mulia.png',
-                              fit: BoxFit.cover,
-                              errorBuilder: (ctx, err, stack) => const Icon(Icons.school, color: Colors.white),
+                          alignment: Alignment.center,
+                          child: Text(
+                            (user?.name.isNotEmpty == true) ? user!.name[0] : 'M',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -73,17 +127,24 @@ class StudentHomeScreen extends StatelessWidget {
                             children: [
                               Text(
                                 user?.name ?? 'Mahasiswa Universitas Mulia',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
                                 'NIM: ${user?.nim ?? "-"} • ${user?.prodi ?? "S1 Informatika"} (${user?.kelas ?? "-"})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  fontSize: 12,
+                                  color: Colors.white.withValues(alpha: 0.85),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
@@ -91,36 +152,81 @@ class StudentHomeScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Portal Monitoring Fasilitas Kampus Universitas Mulia',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.95),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                    const SizedBox(height: 14),
+                    // Micro Status Strip
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFA7F3D0),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              activeMyReports > 0
+                                  ? '$activeMyReports Laporan kamu sedang diproses'
+                                  : 'Layanan Sarpras Aktif • White Campus',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              activeMyReports > 0 ? 'Dipantau' : 'Prima',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // Tombol Utama Besar: Laporkan Kerusakan
+              // 2. Tombol Utama Lebar & Taktil: Laporkan Kerusakan
               SizedBox(
                 height: 52,
+                width: double.infinity,
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
+                    backgroundColor: AppTheme.primaryDark,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    elevation: 1,
+                    elevation: 2,
+                    shadowColor: AppTheme.primary.withValues(alpha: 0.35),
                   ),
-                  icon: const Icon(Icons.add_circle_outline, size: 22),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
                   label: const Text(
                     'Laporkan Kerusakan Fasilitas',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: -0.1),
                   ),
                   onPressed: () {
                     Navigator.push(
@@ -132,88 +238,113 @@ class StudentHomeScreen extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
-              // Banner Konfirmasi Diperbaiki jika ada
+              // 3. Banner Konfirmasi Diperbaiki (Muncul jika ada laporan siap dinilai)
               if (needsConfirmation.isNotEmpty) ...[
-                Card(
-                  color: AppTheme.accent.withValues(alpha: 0.1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.4), width: 1.5),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4), width: 1.2),
+                    boxShadow: AppTheme.cardShadow,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.build_circle, color: AppTheme.accent, size: 24),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${needsConfirmation.length} Laporan Telah Selesai Diperbaiki',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: AppTheme.accent,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${needsConfirmation.first.title} (${needsConfirmation.first.code}). Silakan konfirmasi hasil pekerjaan teknisi.',
-                                style: const TextStyle(fontSize: 12, color: AppTheme.textPrimary),
-                              ),
-                              const SizedBox(height: 8),
-                              GestureDetector(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ReportDetailScreen(
-                                        reportId: needsConfirmation.first.id,
-                                        repository: repository,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                child: const Text(
-                                  'Cek & Nilai Sekarang →',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.accent,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFDE68A),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                      ],
-                    ),
+                        child: const Icon(Icons.build_circle_rounded, color: Color(0xFFB45309), size: 20),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${needsConfirmation.length} Laporan Telah Selesai Diperbaiki',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${needsConfirmation.first.title} (${needsConfirmation.first.code}). Silakan konfirmasi hasil pekerjaan teknisi.',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF78350F), height: 1.3),
+                            ),
+                            const SizedBox(height: 8),
+                            InkWell(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ReportDetailScreen(
+                                      reportId: needsConfirmation.first.id,
+                                      repository: repository,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                'Cek & Nilai Sekarang →',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFB45309),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 16),
               ],
 
-              // Ringkasan Status Laporan Saya
+              // 4. Ringkasan Status Laporan Saya
               Row(
                 children: [
                   const Expanded(
                     child: Text(
-                      'Ringkasan Laporan Saya',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                      'Laporan Saya',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPrimary,
+                        letterSpacing: -0.2,
+                      ),
                     ),
                   ),
                   TextButton(
                     onPressed: () => onNavigateToTab(1),
-                    child: const Text('Buka Semua'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTheme.primaryDark,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    ),
+                    child: const Text(
+                      'Lihat Semua →',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
+              // 4 Kartu Status Ringkas
               Row(
                 children: [
                   _buildStatTile(
@@ -221,6 +352,7 @@ class StudentHomeScreen extends StatelessWidget {
                     count: myReports.where((r) => r.status == ReportStatus.dilaporkan).length,
                     color: ReportStatus.dilaporkan.color,
                     bg: ReportStatus.dilaporkan.containerColor,
+                    onTap: () => onNavigateToTab(1),
                   ),
                   const SizedBox(width: 8),
                   _buildStatTile(
@@ -228,6 +360,7 @@ class StudentHomeScreen extends StatelessWidget {
                     count: myReports.where((r) => r.status == ReportStatus.diproses).length,
                     color: ReportStatus.diproses.color,
                     bg: ReportStatus.diproses.containerColor,
+                    onTap: () => onNavigateToTab(1),
                   ),
                   const SizedBox(width: 8),
                   _buildStatTile(
@@ -235,6 +368,7 @@ class StudentHomeScreen extends StatelessWidget {
                     count: myReports.where((r) => r.status == ReportStatus.diperbaiki).length,
                     color: ReportStatus.diperbaiki.color,
                     bg: ReportStatus.diperbaiki.containerColor,
+                    onTap: () => onNavigateToTab(1),
                   ),
                   const SizedBox(width: 8),
                   _buildStatTile(
@@ -242,125 +376,227 @@ class StudentHomeScreen extends StatelessWidget {
                     count: myReports.where((r) => r.status == ReportStatus.selesai).length,
                     color: ReportStatus.selesai.color,
                     bg: ReportStatus.selesai.containerColor,
+                    onTap: () => onNavigateToTab(1),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
-              // Transparansi Fasilitas Kampus UM (Laporan Mahasiswa Lain)
+              // 5. Transparansi Fasilitas Kampus UM
               Row(
                 children: [
                   const Expanded(
                     child: Text(
                       'Transparansi Fasilitas Kampus UM',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPrimary,
+                        letterSpacing: -0.2,
+                      ),
                     ),
                   ),
                   TextButton(
                     onPressed: () => onNavigateToTab(1),
-                    child: const Text('Buka Laporan'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTheme.primaryDark,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    ),
+                    child: const Text(
+                      'Buka Laporan →',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Status Penanganan Seluruh Mahasiswa',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          _buildStatTile(
-                            label: 'Diproses',
-                            count: reports.where((r) => r.status == ReportStatus.diproses).length,
-                            color: ReportStatus.diproses.color,
-                            bg: ReportStatus.diproses.containerColor,
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.border, width: 1.2),
+                  boxShadow: AppTheme.cardShadow,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          const SizedBox(width: 8),
-                          _buildStatTile(
-                            label: 'Diperbaiki',
-                            count: reports.where((r) => r.status == ReportStatus.diperbaiki).length,
-                            color: ReportStatus.diperbaiki.color,
-                            bg: ReportStatus.diperbaiki.containerColor,
+                          child: const Icon(Icons.travel_explore, size: 16, color: Color(0xFF2563EB)),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Status Penanganan Seluruh Mahasiswa',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary,
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          _buildStatTile(
-                            label: 'Selesai',
-                            count: reports.where((r) => r.status == ReportStatus.selesai).length,
-                            color: ReportStatus.selesai.color,
-                            bg: ReportStatus.selesai.containerColor,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        _buildStatTile(
+                          label: 'Diproses',
+                          count: campusProcessing,
+                          color: ReportStatus.diproses.color,
+                          bg: ReportStatus.diproses.containerColor,
+                          onTap: () => onNavigateToTab(1),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildStatTile(
+                          label: 'Diperbaiki',
+                          count: campusRepaired,
+                          color: ReportStatus.diperbaiki.color,
+                          bg: ReportStatus.diperbaiki.containerColor,
+                          onTap: () => onNavigateToTab(1),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildStatTile(
+                          label: 'Selesai',
+                          count: campusFinished,
+                          color: ReportStatus.selesai.color,
+                          bg: ReportStatus.selesai.containerColor,
+                          onTap: () => onNavigateToTab(1),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primary,
-                          side: const BorderSide(color: AppTheme.primary),
-                          minimumSize: const Size.fromHeight(40),
+                          foregroundColor: AppTheme.primaryDark,
+                          side: const BorderSide(color: AppTheme.primary, width: 1.3),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         icon: const Icon(Icons.travel_explore, size: 16),
                         label: const Text(
                           'Pantau Laporan Diproses, Diperbaiki & Selesai',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                         ),
                         onPressed: () => onNavigateToTab(1),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
 
-              // Tingkat Urgensi Penanganan Sarpras (Tanpa Estimasi Waktu sesuai instruksi)
-              const Text(
-                'Tingkat Urgensi Penanganan Fasilitas',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
-                      _buildPriorityRow(
-                        urgency: 'Darurat',
-                        cases: 'Korsleting, kebocoran pipa utama, bahaya keselamatan fisik',
-                        color: ReportPriority.darurat.color,
-                      ),
-                      const Divider(height: 16, color: AppTheme.border),
-                      _buildPriorityRow(
-                        urgency: 'Tinggi',
-                        cases: 'Proyektor mati saat kuliah, Wi-Fi kelas padam, lampu ruang ujian',
-                        color: ReportPriority.tinggi.color,
-                      ),
-                      const Divider(height: 16, color: AppTheme.border),
-                      _buildPriorityRow(
-                        urgency: 'Sedang',
-                        cases: 'AC tidak dingin, kursi patah, stop kontak longgar',
-                        color: ReportPriority.sedang.color,
-                      ),
-                      const Divider(height: 16, color: AppTheme.border),
-                      _buildPriorityRow(
-                        urgency: 'Rendah',
-                        cases: 'Kerusakan kosmetik ringan, cat dinding mengelupas, pintu seret',
-                        color: ReportPriority.rendah.color,
-                      ),
-                    ],
+              // 6. Dua Akses Cepat Utama (Simpel & Fokus)
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildQuickActionCard(
+                      icon: Icons.assignment_outlined,
+                      title: 'Laporan Saya',
+                      desc: '${myReports.length} Laporan terdata',
+                      color: AppTheme.primary,
+                      bg: const Color(0xFFF0FDF4),
+                      onTap: () => onNavigateToTab(1),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildQuickActionCard(
+                      icon: Icons.menu_book_outlined,
+                      title: 'Alur & Panduan',
+                      desc: '4 Tahap penanganan',
+                      color: const Color(0xFFD97706),
+                      bg: const Color(0xFFFFFBEB),
+                      onTap: () => onNavigateToTab(3),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildQuickActionCard({
+    required IconData icon,
+    required String title,
+    required String desc,
+    required Color color,
+    required Color bg,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppTheme.border, width: 1.2),
+          boxShadow: AppTheme.cardShadow,
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 20, color: color),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    desc,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: AppTheme.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -369,73 +605,49 @@ class StudentHomeScreen extends StatelessWidget {
     required int count,
     required Color color,
     required Color bg,
+    VoidCallback? onTap,
   }) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: 0.2)),
-        ),
-        child: Column(
-          children: [
-            Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
+    final tile = Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$count',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: color,
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-              overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: color,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
-  }
 
-  Widget _buildPriorityRow({
-    required String urgency,
-    required String cases,
-    required Color color,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          margin: const EdgeInsets.only(top: 3),
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                urgency,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                cases,
-                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ],
+    return Expanded(
+      child: onTap != null
+          ? InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(14),
+              child: tile,
+            )
+          : tile,
     );
   }
 }
@@ -755,6 +967,11 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                           itemBuilder: (context, idx) {
                           final report = displayedReports[idx];
                           return Card(
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              side: const BorderSide(color: AppTheme.border, width: 1.2),
+                            ),
                             child: InkWell(
                               onTap: () {
                                 Navigator.push(
@@ -767,7 +984,7 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                                   ),
                                 );
                               },
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(20),
                               child: Padding(
                                 padding: const EdgeInsets.all(16),
                                 child: Column(
@@ -775,20 +992,31 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                                   children: [
                                     Row(
                                       children: [
-                                        // Prioritas Pill
+                                        // Category Icon + Priority Tag
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                           decoration: BoxDecoration(
-                                            color: report.priority.color.withValues(alpha: 0.12),
+                                            color: getStudentCategoryColor(report.categoryId).withValues(alpha: 0.12),
                                             borderRadius: BorderRadius.circular(6),
                                           ),
-                                          child: Text(
-                                            report.priority.label,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: report.priority.color,
-                                            ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                getStudentCategoryIcon(report.categoryId),
+                                                size: 13,
+                                                color: getStudentCategoryColor(report.categoryId),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                report.priority.label,
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: report.priority.color,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                         const SizedBox(width: 8),
@@ -796,23 +1024,30 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                                           child: Text(
                                             report.code,
                                             style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
+                                              fontWeight: FontWeight.w800,
                                               fontSize: 13,
                                               color: AppTheme.textPrimary,
+                                              letterSpacing: 0.3,
                                             ),
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
+                                        const SizedBox(width: 8),
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                           decoration: BoxDecoration(
                                             color: report.status.containerColor,
-                                            borderRadius: BorderRadius.circular(6),
+                                            borderRadius: BorderRadius.circular(8),
                                           ),
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Icon(report.status.icon, size: 12, color: report.status.color),
-                                              const SizedBox(width: 4),
+                                              Container(
+                                                width: 6,
+                                                height: 6,
+                                                decoration: BoxDecoration(color: report.status.color, shape: BoxShape.circle),
+                                              ),
+                                              const SizedBox(width: 5),
                                               Text(
                                                 report.status.label,
                                                 style: TextStyle(
@@ -846,6 +1081,8 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                                         height: 1.3,
                                       ),
                                     ),
+                                    const SizedBox(height: 10),
+                                    _buildMiniProgressStepper(report.status),
                                     const SizedBox(height: 10),
                                     Row(
                                       children: [
@@ -1081,6 +1318,79 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
     );
   }
 
+  Widget _buildMiniProgressStepper(ReportStatus status) {
+    int activeIndex = 1;
+    if (status == ReportStatus.dilaporkan) {
+      activeIndex = 1;
+    } else if (status == ReportStatus.diproses) {
+      activeIndex = 2;
+    } else if (status == ReportStatus.diperbaiki) {
+      activeIndex = 3;
+    } else if (status == ReportStatus.selesai) {
+      activeIndex = 4;
+    } else if (status == ReportStatus.ditolak) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEE2E2),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Text(
+          'Ditolak Sarpras',
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.urgentRed),
+        ),
+      );
+    }
+
+    const stepLabels = ['Dilaporkan', 'Diproses', 'Diperbaiki', 'Selesai'];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: List.generate(4, (i) {
+            final isFilled = i < activeIndex;
+            return Expanded(
+              child: Container(
+                height: 4,
+                margin: EdgeInsets.only(right: i < 3 ? 4 : 0),
+                decoration: BoxDecoration(
+                  color: isFilled ? AppTheme.primary : AppTheme.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Tahap $activeIndex/4: ${stepLabels[activeIndex - 1]}',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: status.color,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              status == ReportStatus.selesai ? 'Tuntas' : '${(activeIndex / 4 * 100).toInt()}%',
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildStatusDropdown(List<ReportStatus> availableStatuses) {
     final hasFilter = _filterStatus != null;
     final activeColor = hasFilter ? _filterStatus!.color : AppTheme.textSecondary;
@@ -1258,7 +1568,7 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
               ),
             ),
             const PopupMenuDivider(height: 1),
-            ...FacilityMockData.buildings.map((bldg) {
+            ...widget.repository.buildings.map((bldg) {
               final isSelected = _filterBuilding == bldg;
               return PopupMenuItem<String?>(
                 value: bldg,
@@ -1343,54 +1653,197 @@ class StudentGuideScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        title: const Text('Panduan Pelaporan'),
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        backgroundColor: AppTheme.surface,
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppTheme.primaryContainer,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
+              ),
+              child: const Icon(Icons.menu_book_rounded, color: AppTheme.primaryDark, size: 20),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Panduan Pelaporan',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
+                  ),
+                  Text(
+                    'Alur & Prosedur Monitoring Fasilitas UM',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
             'Alur Monitoring Fasilitas Kampus',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textPrimary,
+              letterSpacing: -0.2,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: AppTheme.border, width: 1.2),
+            ),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               child: Column(
                 children: [
                   _buildWorkflowStep(
                     step: '1',
+                    icon: Icons.edit_note_rounded,
                     title: 'Dilaporkan',
                     desc: 'Mahasiswa memilih gedung dan mengisi deskripsi ruangan serta foto kendala.',
                     color: ReportStatus.dilaporkan.color,
+                    bg: ReportStatus.dilaporkan.containerColor,
                   ),
-                  const Divider(height: 20, color: AppTheme.border),
+                  const Divider(height: 24, color: AppTheme.border),
                   _buildWorkflowStep(
                     step: '2',
+                    icon: Icons.manage_accounts_rounded,
                     title: 'Diproses',
                     desc: 'Admin sarpras memverifikasi laporan, menentukan tingkat urgensi, dan menugaskan teknisi.',
                     color: ReportStatus.diproses.color,
+                    bg: ReportStatus.diproses.containerColor,
                   ),
-                  const Divider(height: 20, color: AppTheme.border),
+                  const Divider(height: 24, color: AppTheme.border),
                   _buildWorkflowStep(
                     step: '3',
+                    icon: Icons.build_circle_rounded,
                     title: 'Diperbaiki',
                     desc: 'Teknisi menyelesaikan perbaikan fisik di lapangan dan menyertakan foto bukti pekerjaan.',
                     color: ReportStatus.diperbaiki.color,
+                    bg: ReportStatus.diperbaiki.containerColor,
                   ),
-                  const Divider(height: 20, color: AppTheme.border),
+                  const Divider(height: 24, color: AppTheme.border),
                   _buildWorkflowStep(
                     step: '4',
+                    icon: Icons.check_circle_rounded,
                     title: 'Selesai',
                     desc: 'Mahasiswa mengonfirmasi perbaikan tuntas dan memberikan rating kepuasan (1-5 bintang).',
                     color: ReportStatus.selesai.color,
+                    bg: ReportStatus.selesai.containerColor,
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 20),
+
+          // Tips Pelaporan Efektif
+          const Text(
+            'Tips Pelaporan Efektif',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textPrimary,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _buildTipCard(
+            icon: Icons.camera_alt_outlined,
+            title: 'Sertakan Foto Jelas',
+            desc: 'Ambil foto yang memperlihatkan kondisi kendala dan lingkungan sekitarnya agar teknisi dapat menyiapkan peralatan dengan tepat.',
+            color: AppTheme.primaryDark,
+          ),
+          const SizedBox(height: 8),
+          _buildTipCard(
+            icon: Icons.pin_drop_outlined,
+            title: 'Cantumkan Ruangan Spesifik',
+            desc: 'Tuliskan nomor ruangan secara akurat (contoh: Lab B Lt. 2 atau Ruang 302 Gedung Putih) agar tim penanganan langsung menuju lokasi.',
+            color: const Color(0xFF2563EB),
+          ),
+          const SizedBox(height: 8),
+          _buildTipCard(
+            icon: Icons.star_border_rounded,
+            title: 'Konfirmasi dan Beri Ulasan',
+            desc: 'Setelah teknisi menandai pekerjaan selesai, cek fisik fasilitas dan konfirmasi penyelesaian agar data fasilitas kampus selalu akurat.',
+            color: const Color(0xFFD97706),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTipCard({
+    required IconData icon,
+    required String title,
+    required String desc,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.border, width: 1.2),
+        boxShadow: AppTheme.cardShadow,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  desc,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textSecondary,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -1398,21 +1851,27 @@ class StudentGuideScreen extends StatelessWidget {
 
   Widget _buildWorkflowStep({
     required String step,
+    required IconData icon,
     required String title,
     required String desc,
     required Color color,
+    required Color bg,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 28,
-          height: 28,
+          width: 32,
+          height: 32,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: bg,
+            shape: BoxShape.circle,
+            border: Border.all(color: color.withValues(alpha: 0.3), width: 1.5),
+          ),
           child: Text(
             step,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+            style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 13),
           ),
         ),
         const SizedBox(width: 12),
@@ -1420,14 +1879,20 @@ class StudentGuideScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: color),
+              Row(
+                children: [
+                  Icon(icon, size: 16, color: color),
+                  const SizedBox(width: 6),
+                  Text(
+                    title,
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: color),
+                  ),
+                ],
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 desc,
-                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.3),
+                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.35),
               ),
             ],
           ),
