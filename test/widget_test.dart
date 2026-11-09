@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techno_care/main.dart';
 import 'package:techno_care/screens/create_report_dialog.dart';
 import 'package:techno_care/state/facility_repository.dart';
+import 'package:techno_care/widgets/campus_background.dart';
 
 void main() {
   setUp(() {
@@ -387,5 +388,22 @@ void main() {
     final resetOk = repo.resetStudentPassword(student.id);
     expect(resetOk, isTrue);
     expect(student.password, '2411001');
+  });
+
+  testWidgets('CampusBackground widget renders asset image and child content cleanly', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: CampusBackground(
+            child: Text('Tes Konten Kampus'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CampusBackground), findsOneWidget);
+    expect(find.text('Tes Konten Kampus'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
   });
 }

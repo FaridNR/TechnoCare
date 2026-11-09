@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campus_background.dart';
 import 'create_report_dialog.dart';
 import 'report_detail_screen.dart';
 
@@ -79,11 +80,12 @@ class StudentHomeScreen extends StatelessWidget {
         final campusRepaired = reports.where((r) => r.status == ReportStatus.diperbaiki).length;
         final campusFinished = reports.where((r) => r.status == ReportStatus.selesai).length;
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        return CampusBackground(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               // 1. Hero Identity Card (Deep Forest Green, Clean & Personal)
               Container(
                 padding: const EdgeInsets.all(18),
@@ -530,9 +532,10 @@ class StudentHomeScreen extends StatelessWidget {
               const SizedBox(height: 16),
             ],
           ),
-        );
-      },
-    );
+        ),
+      );
+    },
+  );
   }
 
   Widget _buildQuickActionCard({
@@ -739,8 +742,9 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
 
         return Scaffold(
           backgroundColor: AppTheme.background,
-          body: NestedScrollView(
-            headerSliverBuilder: (context, innerBoxIsScrolled) {
+          body: CampusBackground(
+            child: NestedScrollView(
+              headerSliverBuilder: (context, innerBoxIsScrolled) {
               return [
                 SliverToBoxAdapter(
                   child: Padding(
@@ -1299,7 +1303,8 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
+      ),
+      floatingActionButton: FloatingActionButton.extended(
             backgroundColor: AppTheme.primary,
             foregroundColor: Colors.white,
             icon: const Icon(Icons.add),
@@ -1694,8 +1699,9 @@ class StudentGuideScreen extends StatelessWidget {
           ],
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: CampusBackground(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
         children: [
           const Text(
             'Alur Monitoring Fasilitas Kampus',
@@ -1791,8 +1797,9 @@ class StudentGuideScreen extends StatelessWidget {
           const SizedBox(height: 24),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildTipCard({
     required IconData icon,

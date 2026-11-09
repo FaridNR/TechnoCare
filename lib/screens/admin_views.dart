@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campus_background.dart';
 import '../widgets/photo_picker_sheet.dart';
 import 'report_detail_screen.dart';
 
@@ -547,9 +548,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              // Metric Summary Strip (Interactive Quick Filter)
+          body: CampusBackground(
+            child: Column(
+              children: [
+                // Metric Summary Strip (Interactive Quick Filter)
               Container(
                 color: AppTheme.surface,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -1039,10 +1041,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ],
           ),
-        );
-      },
-    );
-  }
+        ),
+      );
+    },
+  );
+}
 
   Widget _buildAdminMetricTile({
     required String label,
@@ -1173,9 +1176,10 @@ class AdminStatsScreen extends StatelessWidget {
               ],
             ),
           ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
+          body: CampusBackground(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 1. Executive Summary & Health Index Card (Biophilic Deep Forest)
@@ -1588,10 +1592,11 @@ class AdminStatsScreen extends StatelessWidget {
               ],
             ),
           ),
-        );
-      },
-    );
-  }
+        ),
+      );
+    },
+  );
+}
 
   Widget _buildExecutiveKpi({
     required String label,
@@ -1970,8 +1975,9 @@ class AdminMasterDataScreen extends StatelessWidget {
               ],
             ),
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
+          body: CampusBackground(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
             children: [
               // Section 1: Gedung Kampus
               Row(
@@ -2121,8 +2127,9 @@ class AdminMasterDataScreen extends StatelessWidget {
               const SizedBox(height: 24),
             ],
           ),
-        );
-      },
-    );
-  }
+        ),
+      );
+    },
+  );
+}
 }

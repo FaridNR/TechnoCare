@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campus_background.dart';
 import '../widgets/photo_picker_sheet.dart';
 
 class ReportDetailScreen extends StatefulWidget {
@@ -616,9 +617,10 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               ),
             ],
           ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
+          body: CampusBackground(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Header Ringkasan Laporan
@@ -1241,10 +1243,11 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               ],
             ),
           ),
-        );
-      },
-    );
-  }
+        ),
+      );
+    },
+  );
+}
 
   Widget _buildDetailRow({
     required IconData icon,

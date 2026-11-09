@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campus_background.dart';
 
 class AdminStudentsScreen extends StatefulWidget {
   final FacilityRepository repository;
@@ -427,9 +428,10 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              // Sticky Header Bar Pencarian & Info Mahasiswa (Standby saat scroll)
+          body: CampusBackground(
+            child: Column(
+              children: [
+                // Sticky Header Bar Pencarian & Info Mahasiswa (Standby saat scroll)
               Container(
                 decoration: const BoxDecoration(
                   color: AppTheme.surface,
@@ -639,7 +641,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
+        ),
+        floatingActionButton: FloatingActionButton.extended(
             backgroundColor: AppTheme.primaryDark,
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),

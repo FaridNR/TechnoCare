@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campus_background.dart';
 
 class ProfileScreen extends StatefulWidget {
   final FacilityRepository repository;
@@ -143,9 +144,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
+          body: CampusBackground(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Card Identitas Profil
@@ -412,8 +414,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ),
-        );
-      },
-    );
-  }
+        ),
+      );
+    },
+  );
+}
 }

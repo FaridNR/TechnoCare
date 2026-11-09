@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campus_background.dart';
 import '../widgets/photo_picker_sheet.dart';
 import 'report_detail_screen.dart';
 
@@ -239,9 +240,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           ],
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
+      body: CampusBackground(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -633,6 +635,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }
