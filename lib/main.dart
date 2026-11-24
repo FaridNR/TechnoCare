@@ -9,6 +9,7 @@ import 'screens/profile_screen.dart';
 import 'screens/student_views.dart';
 import 'state/facility_repository.dart';
 import 'theme/app_theme.dart';
+import 'widgets/splash_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,14 +48,16 @@ class _MainAuthGateState extends State<MainAuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _repository,
-      builder: (context, _) {
-        if (!_repository.isLoggedIn) {
-          return LoginScreen(repository: _repository);
-        }
-        return MainPortalScreen(repository: _repository);
-      },
+    return SplashScreen(
+      child: ListenableBuilder(
+        listenable: _repository,
+        builder: (context, _) {
+          if (!_repository.isLoggedIn) {
+            return LoginScreen(repository: _repository);
+          }
+          return MainPortalScreen(repository: _repository);
+        },
+      ),
     );
   }
 }

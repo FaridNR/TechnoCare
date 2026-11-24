@@ -1256,23 +1256,9 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen>
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-            backgroundColor: AppTheme.primary,
-            foregroundColor: Colors.white,
-            icon: const Icon(Icons.add),
-            label: const Text('Lapor Baru'),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => CreateReportScreen(repository: widget.repository),
-                ),
-              );
-            },
-          ),
-        );
-      },
     );
+  },
+);
   }
 
   Widget _buildMiniProgressStepper(ReportStatus status) {

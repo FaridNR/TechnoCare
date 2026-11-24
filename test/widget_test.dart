@@ -6,6 +6,7 @@ import 'package:techno_care/screens/create_report_dialog.dart';
 import 'package:techno_care/screens/student_views.dart';
 import 'package:techno_care/state/facility_repository.dart';
 import 'package:techno_care/widgets/campus_background.dart';
+import 'package:techno_care/widgets/splash_screen.dart';
 
 void main() {
   setUp(() {
@@ -473,5 +474,42 @@ void main() {
     // Setelah animasi selesai, menu tertutup sempurna
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('filter_expanded_menu')), findsNothing);
+  });
+
+  testWidgets('SplashScreen displays Universitas Mulia logo and transitions with slide & fade', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SplashScreen(
+          child: Scaffold(body: Text('Konten Setelah Splash')),
+        ),
+      ),
+    );
+
+    // Saat awal: Logo Universitas Mulia tampil di layar splash putih
+    expect(find.text('UNIVERSITAS MULIA'), findsOneWidget);
+    expect(find.text('TechnoCare • Monitoring Fasilitas Kampus'), findsOneWidget);
+
+    // Animasi bouncing (di tengah durasi)
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('UNIVERSITAS MULIA'), findsOneWidget);
+
+    // Selesaikan animasi slide up & fade out
+    await tester.pumpAndSettle();
+    expect(find.text('Konten Setelah Splash'), findsOneWidget);
+  });
+
+  testWidgets('StudentReportsListScreen does not have redundant FloatingActionButton Lapor Baru', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    repo.loginDetailed('2411001', '2411001');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentReportsListScreen(repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.text('Lapor Baru'), findsNothing);
   });
 }

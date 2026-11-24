@@ -169,6 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _usernameController,
                     decoration: const InputDecoration(
                       labelText: 'NIM',
+                      floatingLabelBehavior: FloatingLabelBehavior.never,
                       hintText: 'Masukkan NIM akun kamu',
                       prefixIcon: Icon(Icons.badge_outlined, size: 20),
                     ),
@@ -182,6 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     obscureText: _obscurePassword,
                     decoration: InputDecoration(
                       labelText: 'Password',
+                      floatingLabelBehavior: FloatingLabelBehavior.never,
                       hintText: 'Masukkan password kamu',
                       prefixIcon: const Icon(Icons.lock_outline, size: 20),
                       suffixIcon: IconButton(
