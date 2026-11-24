@@ -465,8 +465,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('AC'), findsOneWidget);
 
-    // 3. Tutup menu filter kembali
+    // 3. Tutup menu filter kembali dengan animasi closing/menyusut ke kiri
     await tester.tap(circleBtn);
+    // Di tengah animasi tutup (150ms), menu masih ada dan sedang bertransisi menyusut
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byKey(const Key('filter_expanded_menu')), findsOneWidget);
+    // Setelah animasi selesai, menu tertutup sempurna
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('filter_expanded_menu')), findsNothing);
   });

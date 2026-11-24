@@ -667,7 +667,8 @@ class StudentReportsListScreen extends StatefulWidget {
   State<StudentReportsListScreen> createState() => _StudentReportsListScreenState();
 }
 
-class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
+class _StudentReportsListScreenState extends State<StudentReportsListScreen>
+    with SingleTickerProviderStateMixin {
   int _selectedTab = 0; // 0: Laporan Saya, 1: Semua Mahasiswa (Diproses, Diperbaiki, Selesai)
   ReportStatus? _filterStatus;
   String? _filterBuilding;
@@ -675,9 +676,25 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
   final _searchController = TextEditingController();
   bool _isFilterMenuOpen = false;
   bool _isSearchingFilter = false;
+  late final AnimationController _filterAnimController;
+  late final Animation<double> _filterExpandAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _filterAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+    _filterExpandAnim = CurvedAnimation(
+      parent: _filterAnimController,
+      curve: Curves.easeInOutCubic,
+    );
+  }
 
   @override
   void dispose() {
+    _filterAnimController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -1343,20 +1360,31 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
           _buildFilterCircleButton(hasActiveFilter),
 
           // 2. Menu yang memanjang horizontal ke kanan sampai bawah 'Semua Mahasiswa'
+          // dengan animasi SizeTransition (expand & collapse kedua arah)
           Expanded(
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeInOutCubic,
-              alignment: Alignment.centerLeft,
-              child: _isFilterMenuOpen
-                  ? Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: _buildExpandedFilterMenu(
-                        availableStatusFilters,
-                        hasActiveFilter,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+            child: AnimatedBuilder(
+              animation: _filterExpandAnim,
+              builder: (context, child) {
+                if (_filterAnimController.value == 0.0 && !_isFilterMenuOpen) {
+                  return const SizedBox.shrink();
+                }
+                return child!;
+              },
+              child: SizeTransition(
+                axis: Axis.horizontal,
+                axisAlignment: -1.0, // Memanjang dari kiri ke kanan saat buka, menyusut ke kiri saat tutup
+                sizeFactor: _filterExpandAnim,
+                child: FadeTransition(
+                  opacity: _filterExpandAnim,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: _buildExpandedFilterMenu(
+                      availableStatusFilters,
+                      hasActiveFilter,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -1374,8 +1402,11 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
         onTap: () {
           setState(() {
             _isFilterMenuOpen = !_isFilterMenuOpen;
-            if (!_isFilterMenuOpen) {
+            if (_isFilterMenuOpen) {
+              _filterAnimController.forward();
+            } else {
               _isSearchingFilter = false;
+              _filterAnimController.reverse();
             }
           });
         },
@@ -1407,10 +1438,8 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                   ),
                 ],
               ),
-              child: AnimatedRotation(
-                turns: _isFilterMenuOpen ? 0.5 : 0.0, // Berputar 180 derajat saat dibuka/ditutup
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeInOutCubic,
+              child: RotationTransition(
+                turns: Tween<double>(begin: 0.0, end: 0.5).animate(_filterExpandAnim),
                 child: Icon(
                   _isFilterMenuOpen ? Icons.close_rounded : Icons.tune_rounded,
                   size: 20,
