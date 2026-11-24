@@ -673,6 +673,8 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
   String? _filterBuilding;
   String _searchQuery = '';
   final _searchController = TextEditingController();
+  bool _isFilterMenuOpen = false;
+  bool _isSearchingFilter = false;
 
   @override
   void dispose() {
@@ -859,77 +861,8 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                         ),
                       ),
 
-                      // Search Bar
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                        child: TextField(
-                          controller: _searchController,
-                          decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search, size: 20),
-                            hintText: _selectedTab == 0
-                                ? 'Cari kode laporan, judul, atau ruangan...'
-                                : 'Cari kode, nama pelapor, gedung, atau ruangan...',
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear, size: 18),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  )
-                                : null,
-                          ),
-                          onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                        ),
-                      ),
-
-                      // Filter Sejajar: Status & Gedung (Muncul ke Bawah saat Diklik)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                        child: Row(
-                          children: [
-                            // 1. Dropdown Filter Status
-                            Expanded(
-                              child: _buildStatusDropdown(availableStatusFilters),
-                            ),
-                            const SizedBox(width: 8),
-                            // 2. Dropdown Filter Gedung
-                            Expanded(
-                              child: _buildBuildingDropdown(),
-                            ),
-                            // 3. Tombol Reset Cepat (Jika ada filter aktif)
-                            if (_filterStatus != null || _filterBuilding != null) ...[
-                              const SizedBox(width: 8),
-                              Tooltip(
-                                message: 'Reset Filter',
-                                child: InkWell(
-                                  onTap: () => setState(() {
-                                    _filterStatus = null;
-                                    _filterBuilding = null;
-                                  }),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    height: 40,
-                                    width: 40,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFFEE2E2),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: const Color(0xFFFCA5A5)),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const Icon(
-                                      Icons.filter_alt_off_rounded,
-                                      size: 18,
-                                      color: Color(0xFFDC2626),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
+                      // Tombol Bulat Berputar & Menu Filter Horizontal (Memanjang ke Kanan)
+                      _buildFilterBar(availableStatusFilters),
                     ],
                   ),
                 ),
@@ -1396,11 +1329,303 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
     );
   }
 
-  Widget _buildStatusDropdown(List<ReportStatus> availableStatuses) {
+  Widget _buildFilterBar(List<ReportStatus> availableStatusFilters) {
+    final hasActiveFilter = _filterStatus != null ||
+        _filterBuilding != null ||
+        _searchQuery.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // 1. Tombol bulat berputar pas di bawah 'Laporan Saya' (pojok kiri)
+          _buildFilterCircleButton(hasActiveFilter),
+
+          // 2. Menu yang memanjang horizontal ke kanan sampai bawah 'Semua Mahasiswa'
+          Expanded(
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.centerLeft,
+              child: _isFilterMenuOpen
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: _buildExpandedFilterMenu(
+                        availableStatusFilters,
+                        hasActiveFilter,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterCircleButton(bool hasActiveFilter) {
+    return Tooltip(
+      message: _isFilterMenuOpen
+          ? 'Tutup Filter & Pencarian'
+          : 'Filter & Pencarian Laporan',
+      child: InkWell(
+        key: const Key('filter_circle_button'),
+        onTap: () {
+          setState(() {
+            _isFilterMenuOpen = !_isFilterMenuOpen;
+            if (!_isFilterMenuOpen) {
+              _isSearchingFilter = false;
+            }
+          });
+        },
+        borderRadius: BorderRadius.circular(22),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: _isFilterMenuOpen
+                    ? AppTheme.primary
+                    : (hasActiveFilter ? AppTheme.primaryContainer : Colors.white),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: _isFilterMenuOpen
+                      ? AppTheme.primary
+                      : (hasActiveFilter ? AppTheme.primary : AppTheme.border),
+                  width: hasActiveFilter || _isFilterMenuOpen ? 1.5 : 1.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: AnimatedRotation(
+                turns: _isFilterMenuOpen ? 0.5 : 0.0, // Berputar 180 derajat saat dibuka/ditutup
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeInOutCubic,
+                child: Icon(
+                  _isFilterMenuOpen ? Icons.close_rounded : Icons.tune_rounded,
+                  size: 20,
+                  color: _isFilterMenuOpen
+                      ? Colors.white
+                      : (hasActiveFilter ? AppTheme.primary : AppTheme.textPrimary),
+                ),
+              ),
+            ),
+            // Indikator jika ada filter/search yang sedang aktif saat menu tertutup
+            if (hasActiveFilter && !_isFilterMenuOpen)
+              Positioned(
+                top: -2,
+                right: -2,
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpandedFilterMenu(
+    List<ReportStatus> availableStatusFilters,
+    bool hasActiveFilter,
+  ) {
+    return Container(
+      key: const Key('filter_expanded_menu'),
+      height: 42,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(color: AppTheme.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(21),
+        child: _isSearchingFilter
+            ? _buildInlineSearchField()
+            : _buildFilterActionButtons(availableStatusFilters, hasActiveFilter),
+      ),
+    );
+  }
+
+  Widget _buildInlineSearchField() {
+    return Row(
+      children: [
+        const SizedBox(width: 8),
+        IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, size: 18, color: AppTheme.textSecondary),
+          tooltip: 'Kembali ke Filter',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          onPressed: () => setState(() => _isSearchingFilter = false),
+        ),
+        Expanded(
+          child: TextField(
+            controller: _searchController,
+            autofocus: true,
+            style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
+            decoration: InputDecoration(
+              hintText: _selectedTab == 0
+                  ? 'Cari kode, judul, ruangan...'
+                  : 'Cari kode, pelapor, gedung...',
+              hintStyle: TextStyle(
+                fontSize: 12,
+                color: AppTheme.textSecondary.withValues(alpha: 0.7),
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              isDense: true,
+            ),
+            onChanged: (val) => setState(() => _searchQuery = val.trim()),
+          ),
+        ),
+        if (_searchQuery.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.clear_rounded, size: 16, color: AppTheme.textSecondary),
+            tooltip: 'Hapus Pencarian',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            onPressed: () {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            },
+          ),
+        const SizedBox(width: 8),
+      ],
+    );
+  }
+
+  Widget _buildFilterActionButtons(
+    List<ReportStatus> availableStatusFilters,
+    bool hasActiveFilter,
+  ) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      child: Row(
+        children: [
+          // 1. Tombol Buka Input Pencarian
+          InkWell(
+            onTap: () => setState(() => _isSearchingFilter = true),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: _searchQuery.isNotEmpty
+                    ? AppTheme.primaryContainer
+                    : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: _searchQuery.isNotEmpty ? AppTheme.primary : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.search_rounded,
+                    size: 14,
+                    color: _searchQuery.isNotEmpty ? AppTheme.primary : AppTheme.textSecondary,
+                  ),
+                  const SizedBox(width: 3),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 70),
+                    child: Text(
+                      _searchQuery.isNotEmpty ? _searchQuery : 'Cari',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: _searchQuery.isNotEmpty ? FontWeight.bold : FontWeight.w600,
+                        color: _searchQuery.isNotEmpty ? AppTheme.primary : AppTheme.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+
+          // 2. Pill Filter Status
+          _buildCompactStatusPill(availableStatusFilters),
+          const SizedBox(width: 4),
+
+          // 3. Pill Filter Gedung
+          _buildCompactBuildingPill(),
+
+          // 4. Tombol Reset jika ada filter aktif
+          if (hasActiveFilter) ...[
+            const SizedBox(width: 4),
+            Tooltip(
+              message: 'Reset Semua Filter',
+              child: InkWell(
+                onTap: () => setState(() {
+                  _filterStatus = null;
+                  _filterBuilding = null;
+                  _searchQuery = '';
+                  _searchController.clear();
+                  _isSearchingFilter = false;
+                }),
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEE2E2),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFFCA5A5)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.refresh_rounded, size: 13, color: Color(0xFFDC2626)),
+                      SizedBox(width: 2),
+                      Text(
+                        'Reset',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFDC2626),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactStatusPill(List<ReportStatus> availableStatuses) {
     final hasFilter = _filterStatus != null;
     final activeColor = hasFilter ? _filterStatus!.color : AppTheme.textSecondary;
-    final activeBg = hasFilter ? _filterStatus!.containerColor : const Color(0xFFF8FAFC);
-    final activeBorder = hasFilter ? _filterStatus!.color : AppTheme.border;
+    final activeBg = hasFilter ? _filterStatus!.containerColor : const Color(0xFFF1F5F9);
+    final activeBorder = hasFilter ? _filterStatus!.color : Colors.transparent;
 
     return Theme(
       data: Theme.of(context).copyWith(
@@ -1485,35 +1710,37 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
           ];
         },
         child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
             color: activeBg,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: activeBorder, width: hasFilter ? 1.5 : 1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: activeBorder),
           ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 hasFilter ? _filterStatus!.icon : Icons.filter_list_rounded,
-                size: 16,
+                size: 14,
                 color: activeColor,
               ),
-              const SizedBox(width: 6),
-              Expanded(
+              const SizedBox(width: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 80),
                 child: Text(
-                  _filterStatus?.label ?? 'Semua Status',
+                  _filterStatus?.label ?? 'Status',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: hasFilter ? FontWeight.bold : FontWeight.w600,
-                    color: hasFilter ? _filterStatus!.color : AppTheme.textPrimary,
+                    color: hasFilter ? _filterStatus!.color : AppTheme.textSecondary,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 2),
               Icon(
                 Icons.keyboard_arrow_down_rounded,
-                size: 18,
+                size: 16,
                 color: activeColor,
               ),
             ],
@@ -1523,11 +1750,11 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
     );
   }
 
-  Widget _buildBuildingDropdown() {
+  Widget _buildCompactBuildingPill() {
     final hasFilter = _filterBuilding != null;
     final activeColor = hasFilter ? AppTheme.primary : AppTheme.textSecondary;
-    final activeBg = hasFilter ? AppTheme.primaryContainer : const Color(0xFFF8FAFC);
-    final activeBorder = hasFilter ? AppTheme.primary : AppTheme.border;
+    final activeBg = hasFilter ? AppTheme.primaryContainer : const Color(0xFFF1F5F9);
+    final activeBorder = hasFilter ? AppTheme.primary : Colors.transparent;
 
     return Theme(
       data: Theme.of(context).copyWith(
@@ -1605,35 +1832,37 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
           ];
         },
         child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
             color: activeBg,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: activeBorder, width: hasFilter ? 1.5 : 1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: activeBorder),
           ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.location_city_rounded,
-                size: 16,
+                Icons.apartment_rounded,
+                size: 14,
                 color: activeColor,
               ),
-              const SizedBox(width: 6),
-              Expanded(
+              const SizedBox(width: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 80),
                 child: Text(
-                  _filterBuilding ?? 'Semua Gedung',
+                  _filterBuilding ?? 'Gedung',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: hasFilter ? FontWeight.bold : FontWeight.w600,
-                    color: hasFilter ? AppTheme.primary : AppTheme.textPrimary,
+                    color: hasFilter ? AppTheme.primary : AppTheme.textSecondary,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 2),
               Icon(
                 Icons.keyboard_arrow_down_rounded,
-                size: 18,
+                size: 16,
                 color: activeColor,
               ),
             ],

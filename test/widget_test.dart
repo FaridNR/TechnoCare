@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techno_care/main.dart';
 import 'package:techno_care/screens/create_report_dialog.dart';
+import 'package:techno_care/screens/student_views.dart';
 import 'package:techno_care/state/facility_repository.dart';
 import 'package:techno_care/widgets/campus_background.dart';
 
@@ -68,34 +69,50 @@ void main() {
     expect(find.text('Laporan Seluruh Mahasiswa'), findsOneWidget);
     expect(find.textContaining('Saya Juga Mengalami'), findsWidgets);
 
-    // Uji filter sejajar Status & Gedung (Drop-down ke bawah saat diklik)
-    expect(find.text('Semua Status'), findsOneWidget);
-    expect(find.text('Semua Gedung'), findsOneWidget);
+    // Uji tombol bulat filter & menu memanjang ke kanan
+    final filterCircleBtn = find.byKey(const Key('filter_circle_button'));
+    expect(filterCircleBtn, findsOneWidget);
+    expect(find.byKey(const Key('filter_expanded_menu')), findsNothing);
+
+    // Ketuk tombol bulat untuk membuka menu filter & pencarian
+    await tester.tap(filterCircleBtn);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('filter_expanded_menu')), findsOneWidget);
+    expect(find.text('Status'), findsOneWidget);
+    expect(find.text('Gedung'), findsOneWidget);
 
     // Buka dropdown status dan pilih Diproses
-    await tester.tap(find.text('Semua Status'));
+    await tester.tap(find.text('Status'));
     await tester.pumpAndSettle();
+    expect(find.text('Semua Status'), findsOneWidget);
     expect(find.text('Diproses'), findsWidgets);
     await tester.tap(find.text('Diproses').last);
     await tester.pumpAndSettle();
     expect(find.text('Diproses'), findsWidgets);
 
     // Buka dropdown gedung dan pilih Gedung Putih
-    await tester.tap(find.text('Semua Gedung'));
+    await tester.ensureVisible(find.text('Gedung'));
+    await tester.tap(find.text('Gedung'));
     await tester.pumpAndSettle();
+    expect(find.text('Semua Gedung'), findsOneWidget);
     expect(find.text('Gedung Putih'), findsWidgets);
     await tester.tap(find.text('Gedung Putih').last);
     await tester.pumpAndSettle();
 
     // Tombol reset filter muncul dan dapat diklik
-    expect(find.byTooltip('Reset Filter'), findsOneWidget);
-    await tester.tap(find.byTooltip('Reset Filter'));
+    expect(find.byTooltip('Reset Semua Filter'), findsOneWidget);
+    await tester.tap(find.byTooltip('Reset Semua Filter'));
     await tester.pumpAndSettle();
 
     // Verifikasi filter telah direset ke default
-    expect(find.text('Semua Status'), findsOneWidget);
-    expect(find.text('Semua Gedung'), findsOneWidget);
-    expect(find.byTooltip('Reset Filter'), findsNothing);
+    expect(find.text('Status'), findsOneWidget);
+    expect(find.text('Gedung'), findsOneWidget);
+    expect(find.byTooltip('Reset Semua Filter'), findsNothing);
+
+    // Tutup menu filter kembali dengan mengetuk tombol bulat
+    await tester.tap(filterCircleBtn);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('filter_expanded_menu')), findsNothing);
 
     // 4. Buka tab Panduan (Pastikan alur 4 tahap tersedia dan kontak cepat sudah terhapus)
     await tester.tap(find.text('Panduan'));
@@ -221,11 +238,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Laporan Seluruh Mahasiswa'), findsOneWidget);
 
-    // Uji scroll ke atas: Judul ikut tergulung ke atas, menyisakan search dan filter
+    // Uji scroll ke atas: Judul ikut tergulung ke atas, menyisakan tombol filter bulat
     await tester.drag(find.byType(Card).first, const Offset(0, -100), warnIfMissed: false);
     await tester.pumpAndSettle();
-    // Search bar dan filter tetap standby dan terlihat
-    expect(find.byType(TextField), findsOneWidget);
+    // Tombol filter bulat tetap standby dan terlihat tanpa overflow
+    expect(find.byKey(const Key('filter_circle_button')), findsOneWidget);
     expect(find.textContaining('Laporan Saya'), findsWidgets);
     expect(find.textContaining('Semua Mahasiswa'), findsWidgets);
 
@@ -302,12 +319,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('NIM salah'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
 
     // 2. Tes Password salah (NIM benar tapi password keliru)
     await tester.enterText(nimInput, '2411001');
     await tester.enterText(passInput, 'passwordngawur');
     await tester.ensureVisible(loginBtn);
-    await tester.tap(loginBtn);
+    await tester.tap(loginBtn, warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Password salah'), findsOneWidget);
@@ -405,5 +424,50 @@ void main() {
     expect(find.byType(CampusBackground), findsOneWidget);
     expect(find.text('Tes Konten Kampus'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('StudentReportsListScreen expandable circular filter button and inline search test', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    repo.loginDetailed('2411001', '2411001');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentReportsListScreen(repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final circleBtn = find.byKey(const Key('filter_circle_button'));
+    expect(circleBtn, findsOneWidget);
+    expect(find.byKey(const Key('filter_expanded_menu')), findsNothing);
+
+    // 1. Buka menu filter dengan animasi rotasi
+    await tester.tap(circleBtn);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('filter_expanded_menu')), findsOneWidget);
+    expect(find.text('Cari'), findsOneWidget);
+    expect(find.text('Status'), findsOneWidget);
+    expect(find.text('Gedung'), findsOneWidget);
+
+    // 2. Buka pencarian inline dari menu yang memanjang
+    await tester.tap(find.text('Cari'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+
+    // Ketik kata kunci 'AC'
+    await tester.enterText(find.byType(TextField), 'AC');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('AC sisi barat'), findsWidgets);
+
+    // Kembali dari mode input teks ke tombol aksi filter
+    await tester.tap(find.byTooltip('Kembali ke Filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('AC'), findsOneWidget);
+
+    // 3. Tutup menu filter kembali
+    await tester.tap(circleBtn);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('filter_expanded_menu')), findsNothing);
   });
 }
