@@ -766,7 +766,9 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen>
               headerSliverBuilder: (context, innerBoxIsScrolled) {
               return [
                 SliverToBoxAdapter(
-                  child: Padding(
+                  child: Container(
+                    color: AppTheme.surface,
+                    width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                     child: Text(
                       _selectedTab == 0 ? 'Laporan Saya' : 'Laporan Seluruh Mahasiswa',
