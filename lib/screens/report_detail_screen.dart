@@ -426,8 +426,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   }
 
   void _showStudentRatingDialog(FacilityReport report) {
-    int rating = 5;
-    final commentController = TextEditingController();
+    int rating = report.rating ?? 5;
+    final commentController = TextEditingController(text: report.ratingComment ?? '');
+    final isAlreadyResolved = report.status == ReportStatus.selesai;
 
     showDialog(
       context: context,
@@ -435,13 +436,16 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Konfirmasi & Nilai Perbaikan'),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: Text(isAlreadyResolved ? 'Ulasan Kepuasan Fasilitas' : 'Konfirmasi & Nilai Perbaikan'),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Apakah masalah pada ${report.title} di ${report.room} sudah tertangani dengan baik?',
+                    isAlreadyResolved
+                        ? 'Bagaimana kondisi fasilitas ${report.title} di ${report.room} setelah perbaikan selesai?'
+                        : 'Apakah masalah pada ${report.title} di ${report.room} sudah tertangani dengan baik?',
                     style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                   ),
                   const SizedBox(height: 14),
@@ -470,7 +474,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     maxLines: 2,
                     decoration: const InputDecoration(
                       labelText: 'Ulasan / Catatan Pelapor',
-                      hintText: 'Contoh: AC sudah dingin normal kembali, terima kasih!',
+                      hintText: 'Contoh: Fasilitas sudah berfungsi normal kembali, terima kasih!',
                     ),
                   ),
                 ],
@@ -483,23 +487,40 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   child: const Text('Batal'),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primary),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
                   onPressed: () {
-                    widget.repository.completeReportByStudent(
-                      reportId: report.id,
-                      rating: rating,
-                      comment: commentController.text.trim().isEmpty
-                          ? 'Perbaikan telah dikonfirmasi selesai oleh mahasiswa.'
-                          : commentController.text.trim(),
-                    );
+                    final commentText = commentController.text.trim().isEmpty
+                        ? (isAlreadyResolved
+                            ? 'Fasilitas sudah berfungsi baik.'
+                            : 'Perbaikan telah dikonfirmasi selesai oleh mahasiswa.')
+                        : commentController.text.trim();
+
+                    if (isAlreadyResolved) {
+                      widget.repository.rateReportByStudent(
+                        reportId: report.id,
+                        rating: rating,
+                        comment: commentText,
+                      );
+                    } else {
+                      widget.repository.completeReportByStudent(
+                        reportId: report.id,
+                        rating: rating,
+                        comment: commentText,
+                      );
+                    }
                     if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Terima kasih! Laporan telah ditutup dengan sukses.'),
+                      SnackBar(
+                        content: Text(isAlreadyResolved
+                            ? 'Terima kasih! Ulasan kepuasan kamu berhasil disimpan.'
+                            : 'Terima kasih! Laporan telah ditutup dengan sukses.'),
                       ),
                     );
                   },
-                  child: const Text('Konfirmasi Selesai'),
+                  child: Text(isAlreadyResolved ? 'Simpan Ulasan' : 'Konfirmasi Selesai'),
                 ),
               ],
             );
@@ -1102,6 +1123,25 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 16),
+                  ] else if (report.status == ReportStatus.selesai) ...[
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF15803D),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        elevation: 0,
+                      ),
+                      icon: const Icon(Icons.star_rounded, size: 20),
+                      label: Text(
+                        report.rating == null
+                            ? 'Beri Rating & Ulasan Kepuasan'
+                            : 'Perbarui Rating & Ulasan Kepuasan',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      onPressed: () => _showStudentRatingDialog(report),
                     ),
                     const SizedBox(height: 16),
                   ] else if (report.status == ReportStatus.dilaporkan) ...[

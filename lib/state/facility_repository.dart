@@ -564,6 +564,44 @@ class FacilityRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  void rateReportByStudent({
+    required String reportId,
+    required int rating,
+    required String comment,
+  }) {
+    final report = _reports.firstWhere((r) => r.id == reportId);
+    final now = DateTime.now();
+
+    report.rating = rating;
+    report.ratingComment = comment;
+    report.updatedAt = now;
+
+    final studentName = _currentUser?.name ?? 'Mahasiswa Pelapor';
+
+    report.timeline.add(
+      ReportTimelineEntry(
+        status: report.status,
+        actor: studentName,
+        role: 'Mahasiswa Pelapor',
+        note: 'Ulasan kepuasan fasilitas ($rating bintang): "$comment"',
+        timestamp: now,
+      ),
+    );
+
+    _notifications.insert(
+      0,
+      InAppNotification(
+        id: 'notif_rate_${DateTime.now().millisecondsSinceEpoch}',
+        reportCode: report.code,
+        title: 'Ulasan Laporan ${report.code}',
+        message: 'Ulasan fasilitas kamu berhasil disimpan. Terima kasih!',
+        timestamp: now,
+      ),
+    );
+
+    notifyListeners();
+  }
+
   void reopenReportByStudent({
     required String reportId,
     required String reason,

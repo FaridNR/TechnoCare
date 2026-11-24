@@ -888,40 +888,56 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen>
 
                 // Daftar Laporan
                 Expanded(
-                  child: displayedReports.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.inbox_outlined, size: 48, color: AppTheme.textSecondary.withValues(alpha: 0.5)),
-                                const SizedBox(height: 12),
-                                Text(
-                                  _selectedTab == 0
-                                      ? 'Tidak Ada Laporan Saya yang Cocok'
-                                      : 'Tidak Ada Laporan Mahasiswa yang Cocok',
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Coba sesuaikan filter status, gedung, atau kata kunci pencarian.',
-                                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
+                  child: RefreshIndicator(
+                    color: AppTheme.primary,
+                    onRefresh: () async {
+                      await Future.delayed(const Duration(milliseconds: 600));
+                      if (mounted) setState(() {});
+                    },
+                    child: displayedReports.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: ClampingScrollPhysics(),
                             ),
-                          ),
-                        )
-                      : ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(
-                            parent: ClampingScrollPhysics(),
-                          ),
-                          padding: const EdgeInsets.all(16),
-                          itemCount: displayedReports.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 12),
-                          itemBuilder: (context, idx) {
-                          final report = displayedReports[idx];
+                            children: [
+                              SizedBox(
+                                height: 320,
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.inbox_outlined, size: 48, color: AppTheme.textSecondary.withValues(alpha: 0.5)),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          _selectedTab == 0
+                                              ? 'Tidak Ada Laporan Saya yang Cocok'
+                                              : 'Tidak Ada Laporan Mahasiswa yang Cocok',
+                                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Coba sesuaikan filter status, gedung, atau kata kunci pencarian.',
+                                          style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: ClampingScrollPhysics(),
+                            ),
+                            padding: const EdgeInsets.all(16),
+                            itemCount: displayedReports.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 12),
+                            itemBuilder: (context, idx) {
+                            final report = displayedReports[idx];
                           return Card(
                             elevation: 0,
                             shape: RoundedRectangleBorder(
@@ -1165,35 +1181,61 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen>
                                     ],
 
                                     // Ulasan Rating jika sudah Selesai
-                                    if (report.status == ReportStatus.selesai && report.rating != null) ...[
+                                    if (report.status == ReportStatus.selesai) ...[
                                       const SizedBox(height: 6),
-                                      Row(
-                                        children: [
-                                          Row(
+                                      if (report.rating != null) ...[
+                                        Row(
+                                          children: [
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: List.generate(
+                                                5,
+                                                (starIdx) => Icon(
+                                                  starIdx < (report.rating ?? 0) ? Icons.star : Icons.star_border,
+                                                  size: 14,
+                                                  color: Colors.amber,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                'Rating: ${report.rating}/5${report.ratingComment != null && report.ratingComment!.isNotEmpty ? ' • \"${report.ratingComment}\"' : ''}',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppTheme.textSecondary,
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ] else if (_selectedTab == 0) ...[
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFDCFCE7),
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(color: const Color(0xFF86EFAC)),
+                                          ),
+                                          child: const Row(
                                             mainAxisSize: MainAxisSize.min,
-                                            children: List.generate(
-                                              5,
-                                              (starIdx) => Icon(
-                                                starIdx < (report.rating ?? 0) ? Icons.star : Icons.star_border,
-                                                size: 14,
-                                                color: Colors.amber,
+                                            children: [
+                                              Icon(Icons.star_outline_rounded, size: 14, color: Color(0xFF15803D)),
+                                              SizedBox(width: 5),
+                                              Text(
+                                                'Beri rating & ulasan kepuasan di Detail Laporan',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xFF15803D),
+                                                ),
                                               ),
-                                            ),
+                                            ],
                                           ),
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: Text(
-                                              'Rating: ${report.rating}/5',
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: AppTheme.textSecondary,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ],
 
                                     // Tombol Dukungan Saya Juga Mengalami pada Tab Semua Mahasiswa
@@ -1251,6 +1293,7 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen>
                           );
                         },
                       ),
+                    ),
               ),
             ],
           ),

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techno_care/main.dart';
+import 'package:techno_care/models/facility_models.dart';
 import 'package:techno_care/screens/create_report_dialog.dart';
+import 'package:techno_care/screens/login_screen.dart';
 import 'package:techno_care/screens/student_views.dart';
 import 'package:techno_care/state/facility_repository.dart';
 import 'package:techno_care/widgets/campus_background.dart';
@@ -511,5 +513,50 @@ void main() {
 
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.text('Lapor Baru'), findsNothing);
+  });
+
+  testWidgets('Login screen uses TextInputType.number for NIM field', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(repository: repo),
+      ),
+    );
+
+    final nimFinder = find.widgetWithText(TextFormField, 'NIM');
+    expect(nimFinder, findsOneWidget);
+    final textField = tester.widget<TextField>(
+      find.descendant(of: nimFinder, matching: find.byType(TextField)),
+    );
+    expect(textField.keyboardType, TextInputType.number);
+  });
+
+  testWidgets('StudentReportsListScreen supports pull to refresh via RefreshIndicator', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    repo.loginDetailed('2411001', '2411001');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentReportsListScreen(repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+  });
+
+  testWidgets('Rating and feedback on completed reports work correctly', (WidgetTester tester) async {
+    final repo = FacilityRepository();
+    repo.loginDetailed('2411001', '2411001');
+    final finishedReport = repo.reports.firstWhere((r) => r.status == ReportStatus.selesai);
+
+    repo.rateReportByStudent(
+      reportId: finishedReport.id,
+      rating: 5,
+      comment: 'Keren, fasilitas AC sudah dingin optimal!',
+    );
+
+    expect(finishedReport.rating, 5);
+    expect(finishedReport.ratingComment, 'Keren, fasilitas AC sudah dingin optimal!');
   });
 }

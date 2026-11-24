@@ -167,6 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Form Input Tunggal NIM
                   TextFormField(
                     controller: _usernameController,
+                    keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: 'NIM',
                       floatingLabelBehavior: FloatingLabelBehavior.never,
