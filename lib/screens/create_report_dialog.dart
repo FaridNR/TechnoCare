@@ -29,8 +29,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   late final TextEditingController _titleController;
   final _descController = TextEditingController();
 
-  ReportPriority _selectedPriority = ReportPriority.sedang;
   final List<String> _attachedPhotos = [];
+  bool _photoError = false;
   static const int _maxPhotos = 5;
 
   @override
@@ -41,6 +41,26 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     _selectedCategory = categories.isNotEmpty ? categories.first : null;
     _selectedBuilding = buildings.isNotEmpty ? buildings.first : '';
     _titleController = TextEditingController(text: widget.initialTitle ?? '');
+  }
+
+  @override
+  void dispose() {
+    _roomController.dispose();
+    _titleController.dispose();
+    _descController.dispose();
+    super.dispose();
+  }
+
+  FacilityCategory? _resolveSelectedCategory(List<FacilityCategory> categories) {
+    if (categories.isEmpty) return null;
+    if (_selectedCategory == null) return categories.first;
+    return categories.where((c) => c.id == _selectedCategory!.id).firstOrNull ??
+        categories.first;
+  }
+
+  String _resolveSelectedBuilding(List<String> buildings) {
+    if (buildings.isEmpty) return '';
+    return buildings.contains(_selectedBuilding) ? _selectedBuilding : buildings.first;
   }
 
   Future<void> _pickPhoto() async {
@@ -67,6 +87,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             _attachedPhotos.add(p);
           }
         }
+        if (_attachedPhotos.isNotEmpty) {
+          _photoError = false;
+        }
       });
     }
   }
@@ -80,25 +103,34 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     setState(() {
       _selectedCategory = categories.isNotEmpty ? categories.first : null;
       _selectedBuilding = buildings.isNotEmpty ? buildings.first : '';
-      _selectedPriority = ReportPriority.sedang;
       _attachedPhotos.clear();
+      _photoError = false;
     });
     _formKey.currentState?.reset();
   }
 
   void _submitReport() {
-    if (_formKey.currentState!.validate() && _selectedCategory != null) {
+    final effectiveCategory = _resolveSelectedCategory(widget.repository.categories);
+    final effectiveBuilding = _resolveSelectedBuilding(widget.repository.buildings);
+    final isFormValid = _formKey.currentState!.validate();
+    final hasPhoto = _attachedPhotos.isNotEmpty;
+    if (!hasPhoto) {
+      setState(() => _photoError = true);
+    }
+    if (isFormValid &&
+        hasPhoto &&
+        effectiveCategory != null &&
+        effectiveBuilding.isNotEmpty) {
       // Simpan salinan list foto sebelum form dikosongkan
       final photosToSubmit = List<String>.from(_attachedPhotos);
 
       final report = widget.repository.createReport(
-        categoryId: _selectedCategory!.id,
-        categoryName: _selectedCategory!.name,
-        building: _selectedBuilding,
+        categoryId: effectiveCategory.id,
+        categoryName: effectiveCategory.name,
+        building: effectiveBuilding,
         room: _roomController.text.trim(),
         title: _titleController.text.trim(),
         description: _descController.text.trim(),
-        priority: _selectedPriority,
         photos: photosToSubmit,
       );
 
@@ -134,26 +166,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 Text(
                   'Laporan kerusakan di ${report.building} (${report.room}) telah masuk ke antrian sarpras dengan status Dilaporkan.',
                   style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.priority_high, size: 16, color: AppTheme.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Tingkat Urgensi: ${_selectedPriority.label}',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primary),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ],
             ),
@@ -191,14 +203,21 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final similarReports = _selectedCategory == null
-        ? <FacilityReport>[]
-        : widget.repository.findSimilarActiveReports(
-            building: _selectedBuilding,
-            categoryId: _selectedCategory!.id,
-          );
+    return ListenableBuilder(
+      listenable: widget.repository,
+      builder: (context, _) {
+        final categories = widget.repository.categories;
+        final buildings = widget.repository.buildings;
+        final effectiveCategory = _resolveSelectedCategory(categories);
+        final effectiveBuilding = _resolveSelectedBuilding(buildings);
+        final similarReports = effectiveCategory == null
+            ? <FacilityReport>[]
+            : widget.repository.findSimilarActiveReports(
+                building: effectiveBuilding,
+                categoryId: effectiveCategory.id,
+              );
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         elevation: 0,
@@ -257,8 +276,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: widget.repository.categories.map((cat) {
-                  final isSelected = _selectedCategory?.id == cat.id;
+                children: categories.map((cat) {
+                  final isSelected = effectiveCategory?.id == cat.id;
                   return ChoiceChip(
                     avatar: Icon(
                       cat.icon,
@@ -290,16 +309,17 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
               // Dropdown Gedung
               const Text('Gedung Kampus', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: widget.repository.buildings.contains(_selectedBuilding)
-                    ? _selectedBuilding
-                    : (widget.repository.buildings.isNotEmpty ? widget.repository.buildings.first : null),
-                items: widget.repository.buildings.map((bldg) {
-                  return DropdownMenuItem(
+              const SizedBox(height: 6),
+              StyledDropdownFormField<String>(
+                value: effectiveBuilding.isNotEmpty ? effectiveBuilding : null,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.apartment_rounded, size: 20, color: AppTheme.primaryDark),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                ),
+                items: buildings.map((bldg) {
+                  return AppDropdownItem(
                     value: bldg,
-                    child: Text(bldg, overflow: TextOverflow.ellipsis, maxLines: 1),
+                    label: bldg,
                   );
                 }).toList(),
                 onChanged: (val) {
@@ -313,8 +333,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               const SizedBox(height: 4),
               TextFormField(
                 controller: _roomController,
+                maxLength: 80,
                 decoration: const InputDecoration(
                   hintText: 'Contoh: Lab Jaringan Lt. 2, Ruang B-204, Studio Siaran, Toilet Lt. 1...',
+                  counterText: '',
                 ),
                 validator: (val) =>
                     (val == null || val.trim().isEmpty) ? 'Deskripsi ruangan / area wajib diisi' : null,
@@ -356,7 +378,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       ),
                       const SizedBox(height: 8),
                       SizedBox(
-                        height: 36,
+                        height: 44,
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppTheme.accent,
@@ -364,16 +386,22 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
                           icon: const Icon(Icons.thumb_up_alt_outlined, size: 16),
-                          label: Text('Saya Juga Mengalami (${similarReports.first.meTooCount})'),
-                          onPressed: () {
-                            widget.repository.supportExistingReport(similarReports.first.id);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Dukungan kamu untuk ${similarReports.first.code} berhasil dicatat!'),
-                              ),
-                            );
-                            if (Navigator.canPop(context)) Navigator.pop(context);
-                          },
+                          label: Text(
+                            widget.repository.hasSupportedReport(similarReports.first.id)
+                                ? 'Sudah Didukung (${similarReports.first.meTooCount})'
+                                : 'Saya Juga Mengalami (${similarReports.first.meTooCount})',
+                          ),
+                          onPressed: widget.repository.hasSupportedReport(similarReports.first.id)
+                              ? null
+                              : () {
+                                  widget.repository.supportExistingReport(similarReports.first.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Dukungan kamu untuk ${similarReports.first.code} berhasil dicatat!'),
+                                    ),
+                                  );
+                                  if (Navigator.canPop(context)) Navigator.pop(context);
+                                },
                         ),
                       ),
                     ],
@@ -387,70 +415,51 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 '3. Detail Kerusakan Fasilitas',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
 
+              const Text('Judul Singkat Kerusakan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
               TextFormField(
                 controller: _titleController,
+                maxLength: 100,
                 decoration: const InputDecoration(
-                  labelText: 'Judul Singkat Kerusakan',
                   hintText: 'Contoh: AC berisik dan tidak dingin',
+                  counterText: '',
                 ),
                 validator: (val) =>
                     (val == null || val.trim().isEmpty) ? 'Judul laporan wajib diisi' : null,
               ),
               const SizedBox(height: 12),
 
+              const Text('Deskripsi Lengkap', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
               TextFormField(
                 controller: _descController,
                 maxLines: 3,
+                maxLength: 500,
                 decoration: const InputDecoration(
-                  labelText: 'Deskripsi Lengkap',
                   hintText: 'Jelaskan kronologi atau kondisi kerusakan yang dialami...',
                 ),
                 validator: (val) =>
                     (val == null || val.trim().isEmpty) ? 'Deskripsi kerusakan wajib diisi' : null,
               ),
-              const SizedBox(height: 12),
-
-              // Tingkat Urgensi (Sesuai instruksi: tanpa estimasi waktu)
-              const Text('Tingkat Urgensi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              DropdownButtonFormField<ReportPriority>(
-                isExpanded: true,
-                initialValue: _selectedPriority,
-                items: ReportPriority.values.map((p) {
-                  return DropdownMenuItem(
-                    value: p,
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(color: p.color, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(p.label, overflow: TextOverflow.ellipsis)),
-                      ],
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedPriority = val);
-                },
-              ),
               const SizedBox(height: 14),
 
-              // Lampirkan Foto (Bisa Lebih Dari 1 - Kamera atau Galeri)
+              // Lampirkan Foto (Wajib Minimal 1, Maksimal 5 - Kamera atau Galeri)
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: _attachedPhotos.isNotEmpty
                       ? AppTheme.primaryContainer.withValues(alpha: 0.25)
-                      : Colors.white,
+                      : (_photoError
+                          ? AppTheme.urgentRed.withValues(alpha: 0.04)
+                          : Colors.white),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _attachedPhotos.isNotEmpty ? AppTheme.primary : AppTheme.border,
-                    width: _attachedPhotos.isNotEmpty ? 1.5 : 1.0,
+                    color: _photoError && _attachedPhotos.isEmpty
+                        ? AppTheme.urgentRed
+                        : (_attachedPhotos.isNotEmpty ? AppTheme.primary : AppTheme.border),
+                    width: (_attachedPhotos.isNotEmpty || _photoError) ? 1.5 : 1.0,
                   ),
                 ),
                 child: Column(
@@ -487,7 +496,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                               Text(
                                 _attachedPhotos.isNotEmpty
                                     ? 'Ketuk foto untuk zoom layar penuh'
-                                    : 'Bisa pilih lebih dari 1 foto (Kamera/Galeri)',
+                                    : 'Wajib lampirkan minimal 1 foto (Maks. $_maxPhotos)',
                                 style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                               ),
                             ],
@@ -498,24 +507,35 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppTheme.primary,
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              minimumSize: const Size(0, 44),
                             ),
                             icon: const Icon(Icons.add_photo_alternate_rounded, size: 15),
                             label: Text(
-                              _attachedPhotos.isEmpty ? 'Pilih Foto' : '+ Tambah',
+                              _attachedPhotos.isEmpty ? 'Pilih Foto' : 'Tambah',
                               style: const TextStyle(fontSize: 12),
                             ),
                             onPressed: _pickPhoto,
                           ),
                       ],
                     ),
+                    if (_photoError && _attachedPhotos.isEmpty) ...[
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Minimal 1 foto kerusakan wajib dilampirkan',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.urgentRed,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     if (_attachedPhotos.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       SizedBox(
-                        height: 76,
+                        height: 84,
                         child: ListView.separated(
+                          padding: const EdgeInsets.only(top: 6),
                           scrollDirection: Axis.horizontal,
                           itemCount: _attachedPhotos.length + (_attachedPhotos.length < _maxPhotos ? 1 : 0),
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
@@ -539,7 +559,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                       Icon(Icons.add_circle_outline_rounded, color: AppTheme.primary, size: 22),
                                       SizedBox(height: 2),
                                       Text(
-                                        '+ Foto',
+                                        'Tambah',
                                         style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
                                       ),
                                     ],
@@ -587,17 +607,28 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                   ),
                                 ),
                                 Positioned(
-                                  top: -4,
-                                  right: -4,
-                                  child: GestureDetector(
-                                    onTap: () => setState(() => _attachedPhotos.removeAt(idx)),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(2),
-                                      decoration: const BoxDecoration(
-                                        color: AppTheme.urgentRed,
-                                        shape: BoxShape.circle,
+                                  top: -12,
+                                  right: -12,
+                                  child: Semantics(
+                                    label: 'Hapus foto ke-${idx + 1}',
+                                    button: true,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => setState(() => _attachedPhotos.removeAt(idx)),
+                                      child: SizedBox(
+                                        width: 44,
+                                        height: 44,
+                                        child: Center(
+                                          child: Container(
+                                            padding: const EdgeInsets.all(3),
+                                            decoration: const BoxDecoration(
+                                              color: AppTheme.urgentRed,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(Icons.close, size: 12, color: Colors.white),
+                                          ),
+                                        ),
                                       ),
-                                      child: const Icon(Icons.close, size: 12, color: Colors.white),
                                     ),
                                   ),
                                 ),
@@ -637,5 +668,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       ),
     ),
   );
-}
+      },
+    );
+  }
 }

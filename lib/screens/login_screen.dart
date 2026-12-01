@@ -29,9 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _usernameController = TextEditingController(
       text: widget.repository.savedUsername ?? '',
     );
-    _passwordController = TextEditingController(
-      text: widget.repository.savedPassword ?? '',
-    );
+    _passwordController = TextEditingController();
     _loadPreferences();
   }
 
@@ -43,7 +41,6 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() {
           _rememberLogin = true;
           _usernameController.text = prefs.getString('cc_saved_username') ?? '';
-          _passwordController.text = prefs.getString('cc_saved_password') ?? '';
         });
       }
     } catch (_) {}
@@ -68,9 +65,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (status != LoginStatus.success && mounted) {
-        final message = status == LoginStatus.nimSalah
-            ? 'NIM salah. Akun atau NIM tidak terdaftar.'
-            : 'Password salah. Periksa kembali password kamu.';
+        final message = status == LoginStatus.lockedOut
+            ? 'Terlalu banyak percobaan gagal. Coba lagi dalam ${widget.repository.remainingLockoutSeconds} detik.'
+            : 'NIM atau password salah. Periksa kembali data login kamu.';
 
         ScaffoldMessenger.of(context).removeCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -94,13 +91,6 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     }
-  }
-
-  void _fillAccount(String user, String pass) {
-    setState(() {
-      _usernameController.text = user;
-      _passwordController.text = pass;
-    });
   }
 
   @override
@@ -188,6 +178,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       hintText: 'Masukkan password kamu',
                       prefixIcon: const Icon(Icons.lock_outline, size: 20),
                       suffixIcon: IconButton(
+                        tooltip: _obscurePassword ? 'Tampilkan password' : 'Sembunyikan password',
                         icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20),
                         onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                       ),
@@ -270,36 +261,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Quick Demo Chips
-                  const Text(
-                    'Pilih Akun Uji Coba Cepat:',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      ActionChip(
-                        avatar: const Icon(Icons.school, size: 14, color: AppTheme.primary),
-                        label: const Text('Farid (2411001)', style: TextStyle(fontSize: 11)),
-                        onPressed: () => _fillAccount('2411001', '2411001'),
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.school, size: 14, color: AppTheme.primary),
-                        label: const Text('Reva (2411003)', style: TextStyle(fontSize: 11)),
-                        onPressed: () => _fillAccount('2411003', '2411003'),
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.admin_panel_settings, size: 14, color: AppTheme.secondary),
-                        label: const Text('Admin Sarpras', style: TextStyle(fontSize: 11)),
-                        onPressed: () => _fillAccount('admin', 'admin'),
-                      ),
-                    ],
                   ),
                 ],
               ),

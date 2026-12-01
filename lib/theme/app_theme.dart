@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // Core Semantic Palette (Organic Biophilic / Campus Health & Next-Gen Discovery)
+  // Core Semantic Palette
   static const Color primary = Color(0xFF15803D); // Vibrant Emerald Green
   static const Color primaryDark = Color(0xFF0F4A25); // Deep Forest Green (Anchor & Action)
   static const Color primaryContainer = Color(0xFFDCFCE7); // Mint Glow Container
   static const Color secondary = Color(0xFF059669); // Crisp Sage Green
-  static const Color accent = Color(0xFFD97706); // Warm Amber Alert
+  static const Color accent = Color(0xFFB45309); // High-Contrast Amber Alert (WCAG AA)
   static const Color background = Color(0xFFF6F9F7); // Biophilic Off-White Canvas
   static const Color surface = Color(0xFFFFFFFF); // Clean White Card Surface
   static const Color surfaceMuted = Color(0xFFEEF5F1); // Soft Sage/Pistachio Tinted Surface
@@ -58,6 +58,12 @@ class AppTheme {
         error: urgentRed,
       ),
       scaffoldBackgroundColor: background,
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+      ),
+      focusColor: primaryContainer.withValues(alpha: 0.65),
+      hoverColor: primaryContainer.withValues(alpha: 0.35),
+      splashColor: primaryContainer.withValues(alpha: 0.45),
       fontFamily: 'Roboto',
       appBarTheme: const AppBarTheme(
         backgroundColor: surface,
@@ -147,6 +153,188 @@ class AppTheme {
           );
         }),
       ),
+    );
+  }
+}
+
+class AppDropdownItem<T> {
+  final T value;
+  final String label;
+  final Widget? leading;
+
+  const AppDropdownItem({
+    required this.value,
+    required this.label,
+    this.leading,
+  });
+}
+
+/// Dropdown seragam dengan menu membulat, indikator pilihan hijau, dan ikon chevron modern.
+class StyledDropdownFormField<T> extends StatelessWidget {
+  final T? value;
+  final List<AppDropdownItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+  final InputDecoration? decoration;
+  final bool isDense;
+
+  const StyledDropdownFormField({
+    super.key,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.decoration,
+    this.isDense = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedIndex = items.indexWhere((item) => item.value == value);
+    final selectedItem = selectedIndex >= 0
+        ? items[selectedIndex]
+        : (items.isNotEmpty ? items.first : null);
+
+    final baseDecoration = decoration ?? const InputDecoration();
+    final effectiveDecoration = baseDecoration
+        .applyDefaults(Theme.of(context).inputDecorationTheme)
+        .copyWith(
+          suffixIcon: baseDecoration.suffixIcon ??
+              const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: AppTheme.primaryDark,
+                size: 22,
+              ),
+        );
+
+    return FormField<T>(
+      initialValue: value,
+      builder: (field) {
+        return Builder(
+          builder: (fieldContext) {
+            return InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: (onChanged == null || items.isEmpty)
+                  ? null
+                  : () async {
+                      final box = fieldContext.findRenderObject() as RenderBox?;
+                      final overlay = Overlay.of(fieldContext).context.findRenderObject() as RenderBox?;
+                      if (box == null || overlay == null) return;
+
+                      final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+                      final bottomRight = box.localToGlobal(
+                        box.size.bottomRight(Offset.zero),
+                        ancestor: overlay,
+                      );
+                      final position = RelativeRect.fromRect(
+                        Rect.fromPoints(
+                          Offset(topLeft.dx, bottomRight.dy + 6),
+                          Offset(bottomRight.dx, bottomRight.dy + 6),
+                        ),
+                        Offset.zero & overlay.size,
+                      );
+
+                      final pickedIndex = await showMenu<int>(
+                        context: fieldContext,
+                        position: position,
+                        elevation: 6,
+                        shadowColor: AppTheme.primaryDark.withValues(alpha: 0.16),
+                        color: AppTheme.surface,
+                        surfaceTintColor: Colors.transparent,
+                        constraints: BoxConstraints(
+                          minWidth: box.size.width,
+                          maxWidth: box.size.width,
+                          maxHeight: 320,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: const BorderSide(color: AppTheme.border, width: 1.2),
+                        ),
+                        items: List.generate(items.length, (index) {
+                          final item = items[index];
+                          final isSelected = item.value == value;
+                          return PopupMenuItem<int>(
+                            value: index,
+                            height: isDense ? 42 : 46,
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: isDense ? 8 : 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppTheme.primaryContainer.withValues(alpha: 0.75)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                children: [
+                                  if (item.leading != null) ...[
+                                    item.leading!,
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      item.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: isDense ? 13 : 14,
+                                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                        color: isSelected ? AppTheme.primaryDark : AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isSelected) ...[
+                                    const SizedBox(width: 8),
+                                    const Icon(
+                                      Icons.check_circle_rounded,
+                                      size: 18,
+                                      color: AppTheme.primary,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      );
+
+                      if (pickedIndex != null) {
+                        final picked = items[pickedIndex].value;
+                        field.didChange(picked);
+                        onChanged?.call(picked);
+                      }
+                    },
+              child: InputDecorator(
+                decoration: effectiveDecoration,
+                isEmpty: selectedItem == null,
+                child: selectedItem == null
+                    ? const SizedBox.shrink()
+                    : Row(
+                        children: [
+                          if (selectedItem.leading != null) ...[
+                            selectedItem.leading!,
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              selectedItem.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: isDense ? 13 : 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

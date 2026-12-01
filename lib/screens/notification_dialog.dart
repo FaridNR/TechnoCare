@@ -84,12 +84,20 @@ class NotificationSheet extends StatelessWidget {
                                 color: notif.isRead ? Colors.white : AppTheme.primaryContainer.withValues(alpha: 0.4),
                                 child: ListTile(
                                   onTap: () {
-                                    notif.isRead = true;
-                                    final matchingReport = repository.reports.firstWhere(
-                                      (r) => r.code == notif.reportCode,
-                                      orElse: () => repository.reports.first,
-                                    );
+                                    repository.markNotificationAsRead(notif.id);
+                                    final matchingReport = repository.reports
+                                        .where((r) => r.code == notif.reportCode)
+                                        .firstOrNull;
                                     if (Navigator.canPop(context)) Navigator.pop(context);
+                                    if (matchingReport == null) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Tiket ${notif.reportCode} tidak ditemukan.'),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                      return;
+                                    }
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(

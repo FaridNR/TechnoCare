@@ -90,6 +90,15 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if ((MediaQuery.maybeDisableAnimationsOf(context) ?? false) && !_isAnimationDone) {
+      _animController.stop();
+      _isAnimationDone = true;
+    }
+  }
+
+  @override
   void dispose() {
     _animController.dispose();
     super.dispose();
@@ -137,14 +146,10 @@ class _SplashScreenState extends State<SplashScreen>
                             child: Image.asset(
                               'assets/images/logo_mulia.png',
                               fit: BoxFit.contain,
-                              errorBuilder: (ctx, err, stack) => Image.network(
-                                'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQnQ0xxseZhcKmUJItCDfgcn0RHx2ozmXA0SN2scIBj6g&s=10',
-                                fit: BoxFit.contain,
-                                errorBuilder: (ctx2, err2, stack2) => const Icon(
-                                  Icons.school_rounded,
-                                  size: 80,
-                                  color: AppTheme.primary,
-                                ),
+                              errorBuilder: (ctx, err, stack) => const Icon(
+                                Icons.school_rounded,
+                                size: 80,
+                                color: AppTheme.primary,
                               ),
                             ),
                           ),
@@ -154,9 +159,9 @@ class _SplashScreenState extends State<SplashScreen>
                           'UNIVERSITAS MULIA',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.5,
-                            color: Color(0xFF1E293B),
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: AppTheme.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -165,7 +170,7 @@ class _SplashScreenState extends State<SplashScreen>
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF64748B),
+                            color: AppTheme.textSecondary,
                           ),
                         ),
                       ],

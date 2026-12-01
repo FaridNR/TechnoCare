@@ -22,6 +22,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _obscureNew = true;
   bool _obscureConfirm = true;
 
+  @override
+  void dispose() {
+    _oldPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
   void _handleChangePassword() {
     if (_passwordFormKey.currentState!.validate()) {
       final oldPass = _oldPasswordController.text.trim();
@@ -108,7 +116,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     border: Border.all(color: const Color(0xFFA7F3D0)),
                   ),
                   child: Icon(
-                    user.isMahasiswa ? Icons.person_rounded : Icons.admin_panel_settings_rounded,
+                    user.isMahasiswa
+                        ? Icons.person_rounded
+                        : (user.isTeknisi ? Icons.engineering_rounded : Icons.admin_panel_settings_rounded),
                     color: AppTheme.primaryDark,
                     size: 20,
                   ),
@@ -123,7 +133,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
                       ),
                       Text(
-                        user.isMahasiswa ? 'Akun Mahasiswa UM' : 'Pengelola Sarpras UM',
+                        user.isMahasiswa
+                            ? 'Akun Mahasiswa UM'
+                            : (user.isTeknisi ? 'Tim Teknisi Sarpras UM' : 'Pengelola Sarpras UM'),
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppTheme.textSecondary,
@@ -178,9 +190,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           child: Center(
                             child: Icon(
-                              user.isMahasiswa ? Icons.person_rounded : Icons.admin_panel_settings_rounded,
+                              user.isMahasiswa
+                                  ? Icons.person_rounded
+                                  : (user.isTeknisi ? Icons.engineering_rounded : Icons.admin_panel_settings_rounded),
                               size: 32,
-                              color: user.isMahasiswa ? AppTheme.primaryDark : AppTheme.primaryDark,
+                              color: AppTheme.primaryDark,
                             ),
                           ),
                         ),
@@ -198,58 +212,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: user.isMahasiswa ? AppTheme.primaryContainer : AppTheme.primaryDark,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      user.isMahasiswa ? 'Mahasiswa Aktif' : 'Biro Sarpras UM',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: user.isMahasiswa ? AppTheme.primaryDark : Colors.white,
-                                      ),
-                                    ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: user.isMahasiswa ? AppTheme.primaryContainer : AppTheme.primaryDark,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  user.isMahasiswa
+                                      ? 'Mahasiswa Aktif'
+                                      : (user.isTeknisi ? 'Teknisi Sarpras UM' : 'Admin Sarpras UM'),
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: user.isMahasiswa ? AppTheme.primaryDark : Colors.white,
                                   ),
-                                  if (!user.isMahasiswa) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.primaryContainer,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Text(
-                                        'Admin Utama',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppTheme.primaryDark,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                                ),
                               ),
                               if (user.isMahasiswa) ...[
                                 const SizedBox(height: 6),
                                 Text(
-                                  'NIM: ${user.nim ?? "-"} • Kelas ${user.kelas ?? "-"}',
+                                  'NIM: ${user.nim ?? "-"}',
                                   style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
                                 ),
                                 Text(
                                   user.prodi ?? "S1 Informatika",
                                   style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                 ),
+                              ] else if (user.isTeknisi) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'ID Teknisi: ${user.username}',
+                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
+                                ),
                               ] else ...[
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Username: ${user.username} • Akses Penuh Sistem',
-                                  style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
+                                  'Username: ${user.username}',
+                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
                                 ),
                               ],
                             ],
@@ -298,7 +298,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'Perbarui kata sandi secara berkala untuk menjaga keamanan akun kamu.',
+                            'Perbarui password secara berkala untuk menjaga keamanan akun kamu.',
                             style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                           ),
                           const Divider(height: 20, color: AppTheme.border),
@@ -311,6 +311,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               labelText: 'Password Saat Ini',
                               hintText: 'Masukkan password lama kamu',
                               suffixIcon: IconButton(
+                                tooltip: _obscureOld ? 'Tampilkan password' : 'Sembunyikan password',
                                 icon: Icon(_obscureOld ? Icons.visibility_off : Icons.visibility, size: 20),
                                 onPressed: () => setState(() => _obscureOld = !_obscureOld),
                               ),
@@ -328,6 +329,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               labelText: 'Password Baru',
                               hintText: 'Minimal 4 karakter',
                               suffixIcon: IconButton(
+                                tooltip: _obscureNew ? 'Tampilkan password' : 'Sembunyikan password',
                                 icon: Icon(_obscureNew ? Icons.visibility_off : Icons.visibility, size: 20),
                                 onPressed: () => setState(() => _obscureNew = !_obscureNew),
                               ),
@@ -352,6 +354,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               labelText: 'Konfirmasi Password Baru',
                               hintText: 'Ulangi password baru',
                               suffixIcon: IconButton(
+                                tooltip: _obscureConfirm ? 'Tampilkan password' : 'Sembunyikan password',
                                 icon: Icon(_obscureConfirm ? Icons.visibility_off : Icons.visibility, size: 20),
                                 onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
                               ),

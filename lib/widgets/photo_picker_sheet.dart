@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 import '../theme/app_theme.dart';
 
 class PhotoSourceResult {
@@ -18,6 +20,9 @@ class PhotoSourceResult {
 
 class PhotoPickerHelper {
   static final ImagePicker _picker = ImagePicker();
+
+  @visibleForTesting
+  static Future<PhotoSourceResult?> Function(String sourceName)? testPickedResult;
 
   /// Menampilkan BottomSheet modern untuk memilih foto dari Kamera atau Galeri.
   /// Menutup bottom sheet terlebih dahulu lalu mengeksekusi pengambilan foto.
@@ -221,11 +226,33 @@ class PhotoPickerHelper {
     );
   }
 
+  static Future<String> _persistPickedFile(String sourcePath) async {
+    if (kIsWeb || sourcePath.isEmpty) return sourcePath;
+    try {
+      final srcFile = File(sourcePath);
+      if (!await srcFile.exists()) return sourcePath;
+      final baseDir = p.dirname(await getDatabasesPath());
+      final photosDir = Directory(p.join(baseDir, 'technocare_photos'));
+      if (!await photosDir.exists()) {
+        await photosDir.create(recursive: true);
+      }
+      final ext = p.extension(sourcePath).isEmpty ? '.jpg' : p.extension(sourcePath);
+      final fileName = 'img_${DateTime.now().microsecondsSinceEpoch}$ext';
+      final copied = await srcFile.copy(p.join(photosDir.path, fileName));
+      return copied.path;
+    } catch (_) {
+      return sourcePath;
+    }
+  }
+
   static Future<PhotoSourceResult?> _pick(
     BuildContext context,
     ImageSource source,
     String sourceName,
   ) async {
+    if (testPickedResult != null) {
+      return testPickedResult!(sourceName);
+    }
     try {
       if (source == ImageSource.gallery) {
         try {
@@ -234,7 +261,10 @@ class PhotoPickerHelper {
             maxWidth: 1600,
           );
           if (xFiles.isNotEmpty) {
-            final paths = xFiles.map((f) => f.path).toList();
+            final paths = <String>[];
+            for (final f in xFiles) {
+              paths.add(await _persistPickedFile(f.path));
+            }
             return PhotoSourceResult(
               path: paths.first,
               paths: paths,
@@ -253,9 +283,10 @@ class PhotoPickerHelper {
         maxWidth: 1600,
       );
       if (xFile != null) {
+        final savedPath = await _persistPickedFile(xFile.path);
         return PhotoSourceResult(
-          path: xFile.path,
-          paths: [xFile.path],
+          path: savedPath,
+          paths: [savedPath],
           sourceName: sourceName,
         );
       }

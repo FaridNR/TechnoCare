@@ -7,6 +7,7 @@ import 'screens/login_screen.dart';
 import 'screens/notification_dialog.dart';
 import 'screens/profile_screen.dart';
 import 'screens/student_views.dart';
+import 'screens/technician_views.dart';
 import 'state/facility_repository.dart';
 import 'theme/app_theme.dart';
 import 'widgets/splash_screen.dart';
@@ -47,6 +48,12 @@ class _MainAuthGateState extends State<MainAuthGate> {
   }
 
   @override
+  void dispose() {
+    _repository.closeDatabase();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return SplashScreen(
       child: ListenableBuilder(
@@ -74,11 +81,18 @@ class MainPortalScreen extends StatefulWidget {
 class _MainPortalScreenState extends State<MainPortalScreen> {
   int _currentStudentIndex = 0;
   int _currentAdminIndex = 0;
+  int _currentTechIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     final user = widget.repository.currentUser;
     final isStudent = user?.isMahasiswa ?? true;
+    final isTeknisi = user?.isTeknisi ?? false;
+    final unclaimedTechCount = widget.repository.reports
+        .where((r) =>
+            r.status == ReportStatus.diproses &&
+            (r.assignedTechnician == null || r.assignedTechnician!.trim().isEmpty))
+        .length;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -137,15 +151,15 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
           ],
         ),
         actions: [
-          // Badge Role Pengguna (Organic Soft Capsule)
+          // Badge Role Pengguna
           Container(
             margin: const EdgeInsets.symmetric(vertical: 12),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: isStudent ? AppTheme.primaryContainer : AppTheme.secondary.withValues(alpha: 0.15),
+              color: isStudent ? AppTheme.primaryContainer : AppTheme.surfaceMuted,
               borderRadius: BorderRadius.circular(AppTheme.radiusPill),
               border: Border.all(
-                color: isStudent ? const Color(0xFFA7F3D0) : AppTheme.secondary.withValues(alpha: 0.3),
+                color: isStudent ? const Color(0xFFA7F3D0) : AppTheme.border,
                 width: 1,
               ),
             ),
@@ -153,17 +167,21 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  isStudent ? Icons.school_rounded : Icons.admin_panel_settings_rounded,
+                  isStudent
+                      ? Icons.school_rounded
+                      : (isTeknisi ? Icons.engineering_rounded : Icons.admin_panel_settings_rounded),
                   size: 13,
-                  color: isStudent ? AppTheme.primaryDark : AppTheme.secondary,
+                  color: AppTheme.primaryDark,
                 ),
                 const SizedBox(width: 5),
                 Text(
-                  isStudent ? 'Mahasiswa' : 'Admin Sarpras',
-                  style: TextStyle(
+                  isStudent
+                      ? 'Mahasiswa'
+                      : (isTeknisi ? 'Teknisi Sarpras' : 'Admin Sarpras'),
+                  style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: isStudent ? AppTheme.primaryDark : AppTheme.secondary,
+                    color: AppTheme.primaryDark,
                   ),
                 ),
               ],
@@ -175,6 +193,7 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: IconButton(
+              tooltip: 'Notifikasi',
               icon: Badge(
                 isLabelVisible: widget.repository.unreadNotificationCount > 0,
                 label: Text('${widget.repository.unreadNotificationCount}'),
@@ -194,22 +213,37 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                   repository: widget.repository,
                   onNavigateToTab: (idx) => setState(() => _currentStudentIndex = idx),
                 ),
-                StudentReportsListScreen(repository: widget.repository),
+                TickerMode(
+                  enabled: _currentStudentIndex == 1,
+                  child: StudentReportsListScreen(repository: widget.repository),
+                ),
                 CreateReportScreen(repository: widget.repository),
                 const StudentGuideScreen(),
                 ProfileScreen(repository: widget.repository),
               ],
             )
-          : IndexedStack(
-              index: _currentAdminIndex,
-              children: [
-                AdminDashboardScreen(repository: widget.repository),
-                AdminStudentsScreen(repository: widget.repository),
-                AdminStatsScreen(repository: widget.repository),
-                AdminMasterDataScreen(repository: widget.repository),
-                ProfileScreen(repository: widget.repository),
-              ],
-            ),
+          : (isTeknisi
+              ? IndexedStack(
+                  index: _currentTechIndex,
+                  children: [
+                    TechnicianDashboardScreen(repository: widget.repository),
+                    AdminStatsScreen(
+                      repository: widget.repository,
+                      isTechnicianScope: true,
+                    ),
+                    ProfileScreen(repository: widget.repository),
+                  ],
+                )
+              : IndexedStack(
+                  index: _currentAdminIndex,
+                  children: [
+                    AdminDashboardScreen(repository: widget.repository),
+                    AdminStudentsScreen(repository: widget.repository),
+                    AdminStatsScreen(repository: widget.repository),
+                    AdminMasterDataScreen(repository: widget.repository),
+                    ProfileScreen(repository: widget.repository),
+                  ],
+                )),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -238,34 +272,43 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                       label: 'Laporan',
                       onTap: () => setState(() => _currentStudentIndex = 1),
                     ),
-                    // Central Floating Action Button (Lapor Baru)
+                    // Tombol Tengah Buat Laporan
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: GestureDetector(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CreateReportScreen(repository: widget.repository),
+                      child: Semantics(
+                        label: 'Buat laporan kerusakan',
+                        button: true,
+                        child: Material(
+                          color: Colors.transparent,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => CreateReportScreen(repository: widget.repository),
+                                ),
+                              );
+                            },
+                            child: Ink(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFF15803D), Color(0xFF0F4A25)],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                shape: BoxShape.circle,
+                                boxShadow: AppTheme.glowButtonShadow,
+                              ),
+                              child: const Icon(
+                                Icons.add_rounded,
+                                color: Colors.white,
+                                size: 26,
+                              ),
                             ),
-                          );
-                        },
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF15803D), Color(0xFF0F4A25)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            shape: BoxShape.circle,
-                            boxShadow: AppTheme.glowButtonShadow,
-                          ),
-                          child: const Icon(
-                            Icons.add_rounded,
-                            color: Colors.white,
-                            size: 26,
                           ),
                         ),
                       ),
@@ -285,44 +328,69 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                       onTap: () => setState(() => _currentStudentIndex = 4),
                     ),
                   ]
-                : [
-                    _buildDockItem(
-                      index: 0,
-                      selectedIndex: _currentAdminIndex,
-                      icon: Icons.inbox_rounded,
-                      label: 'Antrian',
-                      badgeCount: widget.repository.reports.where((r) => r.status == ReportStatus.dilaporkan).length,
-                      onTap: () => setState(() => _currentAdminIndex = 0),
-                    ),
-                    _buildDockItem(
-                      index: 1,
-                      selectedIndex: _currentAdminIndex,
-                      icon: Icons.people_alt_rounded,
-                      label: 'Mahasiswa',
-                      onTap: () => setState(() => _currentAdminIndex = 1),
-                    ),
-                    _buildDockItem(
-                      index: 2,
-                      selectedIndex: _currentAdminIndex,
-                      icon: Icons.insights_rounded,
-                      label: 'Statistik',
-                      onTap: () => setState(() => _currentAdminIndex = 2),
-                    ),
-                    _buildDockItem(
-                      index: 3,
-                      selectedIndex: _currentAdminIndex,
-                      icon: Icons.domain_rounded,
-                      label: 'Gedung',
-                      onTap: () => setState(() => _currentAdminIndex = 3),
-                    ),
-                    _buildDockItem(
-                      index: 4,
-                      selectedIndex: _currentAdminIndex,
-                      icon: Icons.account_circle_rounded,
-                      label: 'Profil',
-                      onTap: () => setState(() => _currentAdminIndex = 4),
-                    ),
-                  ],
+                : (isTeknisi
+                    ? [
+                        _buildDockItem(
+                          index: 0,
+                          selectedIndex: _currentTechIndex,
+                          icon: Icons.handyman_rounded,
+                          label: 'Laporan',
+                          badgeCount: unclaimedTechCount,
+                          onTap: () => setState(() => _currentTechIndex = 0),
+                        ),
+                        _buildDockItem(
+                          index: 1,
+                          selectedIndex: _currentTechIndex,
+                          icon: Icons.insights_rounded,
+                          label: 'Statistik',
+                          onTap: () => setState(() => _currentTechIndex = 1),
+                        ),
+                        _buildDockItem(
+                          index: 2,
+                          selectedIndex: _currentTechIndex,
+                          icon: Icons.account_circle_rounded,
+                          label: 'Akun',
+                          onTap: () => setState(() => _currentTechIndex = 2),
+                        ),
+                      ]
+                    : [
+                        _buildDockItem(
+                          index: 0,
+                          selectedIndex: _currentAdminIndex,
+                          icon: Icons.inbox_rounded,
+                          label: 'Antrian',
+                          badgeCount: widget.repository.reports.where((r) => r.status == ReportStatus.dilaporkan).length,
+                          onTap: () => setState(() => _currentAdminIndex = 0),
+                        ),
+                        _buildDockItem(
+                          index: 1,
+                          selectedIndex: _currentAdminIndex,
+                          icon: Icons.people_alt_rounded,
+                          label: 'Akun',
+                          onTap: () => setState(() => _currentAdminIndex = 1),
+                        ),
+                        _buildDockItem(
+                          index: 2,
+                          selectedIndex: _currentAdminIndex,
+                          icon: Icons.insights_rounded,
+                          label: 'Statistik',
+                          onTap: () => setState(() => _currentAdminIndex = 2),
+                        ),
+                        _buildDockItem(
+                          index: 3,
+                          selectedIndex: _currentAdminIndex,
+                          icon: Icons.domain_rounded,
+                          label: 'Gedung',
+                          onTap: () => setState(() => _currentAdminIndex = 3),
+                        ),
+                        _buildDockItem(
+                          index: 4,
+                          selectedIndex: _currentAdminIndex,
+                          icon: Icons.account_circle_rounded,
+                          label: 'Profil',
+                          onTap: () => setState(() => _currentAdminIndex = 4),
+                        ),
+                      ]),
           ),
         ),
       ),

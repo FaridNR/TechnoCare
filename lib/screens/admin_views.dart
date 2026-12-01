@@ -1,14 +1,15 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/campus_background.dart';
-import '../widgets/photo_picker_sheet.dart';
+import '../widgets/report_filter_bar.dart';
+import '../widgets/report_ticket_card.dart';
 import 'report_detail_screen.dart';
 
-// ==========================================
-// 1. DASHBOARD ANTRIAN ADMIN (FR-10)
-// ==========================================
+// Dashboard Antrian Admin
 class AdminDashboardScreen extends StatefulWidget {
   final FacilityRepository repository;
 
@@ -21,9 +22,14 @@ class AdminDashboardScreen extends StatefulWidget {
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   ReportStatus? _filterStatus = ReportStatus.dilaporkan;
   String? _filterBuilding;
-  ReportPriority? _filterPriority;
   String _searchQuery = '';
   final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   String _timeAgo(DateTime dt) {
     final diff = DateTime.now().difference(dt);
@@ -39,415 +45,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _showStatusUpdateModal(FacilityReport report) {
-    final messenger = ScaffoldMessenger.of(context);
-    final noteController = TextEditingController();
-    final technicianController = TextEditingController(
-      text: (report.assignedTechnician != null && report.assignedTechnician!.isNotEmpty)
-          ? report.assignedTechnician
-          : 'Pak Bambang (HVAC)',
-    );
-    ReportStatus? selectedStatus;
-    ReportPriority selectedPriority = report.priority;
-
-    // Menentukan opsi status berikutnya yang valid sesuai PRD
-    List<ReportStatus> availableNextStatuses = [];
-    if (report.status == ReportStatus.dilaporkan) {
-      availableNextStatuses = [ReportStatus.diproses, ReportStatus.ditolak];
-      selectedStatus = ReportStatus.diproses;
-    } else if (report.status == ReportStatus.diproses) {
-      availableNextStatuses = [ReportStatus.diperbaiki, ReportStatus.ditolak];
-      selectedStatus = ReportStatus.diperbaiki;
-    } else if (report.status == ReportStatus.diperbaiki) {
-      availableNextStatuses = [ReportStatus.selesai, ReportStatus.diproses];
-      selectedStatus = ReportStatus.selesai;
-    } else {
-      availableNextStatuses = [ReportStatus.diproses, ReportStatus.diperbaiki];
-      selectedStatus = ReportStatus.diproses;
-    }
-
-    final formKey = GlobalKey<FormState>();
-    String? proofPhotoPath = report.proofPhotos.isNotEmpty ? report.proofPhotos.last : null;
-    String? proofSourceName;
-
-    showModalBottomSheet(
+    showAdminStatusUpdateSheet(
       context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final isProofNeeded = selectedStatus == ReportStatus.diperbaiki || selectedStatus == ReportStatus.selesai;
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-              ),
-              child: Form(
-                key: formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Header Modal
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Perbarui Status: ${report.code}',
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  '${report.building} - ${report.room}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              if (Navigator.canPop(sheetCtx)) Navigator.pop(sheetCtx);
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Pilihan Status Berikutnya
-                      const Text(
-                        'Pilih Status Baru',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        children: availableNextStatuses.map((st) {
-                          final isSelected = selectedStatus == st;
-                          return ChoiceChip(
-                            label: Text(st.label),
-                            selected: isSelected,
-                            selectedColor: st.containerColor,
-                            labelStyle: TextStyle(
-                              color: isSelected ? st.color : AppTheme.textSecondary,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                            ),
-                            onSelected: (val) {
-                              if (val) {
-                                setSheetState(() => selectedStatus = st);
-                              }
-                            },
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Jika status Diproses: Atur teknisi & urgensi
-                      if (selectedStatus == ReportStatus.diproses) ...[
-                        const Text(
-                          'Tingkat Urgensi Penanganan',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 6),
-                        DropdownButtonFormField<ReportPriority>(
-                          isExpanded: true,
-                          initialValue: selectedPriority,
-                          decoration: const InputDecoration(
-                            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          ),
-                          items: ReportPriority.values.map((p) {
-                            return DropdownMenuItem(
-                              value: p,
-                              child: Row(
-                                children: [
-                                  Container(width: 8, height: 8, decoration: BoxDecoration(color: p.color, shape: BoxShape.circle)),
-                                  const SizedBox(width: 8),
-                                  Expanded(child: Text(p.label, overflow: TextOverflow.ellipsis)),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) setSheetState(() => selectedPriority = val);
-                          },
-                        ),
-                        const SizedBox(height: 12),
-
-                        const Text(
-                          'Tugaskan ke Teknisi / Staf Lapangan',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            'Pak Bambang (HVAC)',
-                            'Mas Hendra (AV)',
-                            'Pak Joko (Listrik)',
-                            'Pak Supri (Sipil)',
-                            'Tim Sarpras UM',
-                          ].map((tech) {
-                            final isChosen = technicianController.text == tech;
-                            return ChoiceChip(
-                              label: Text(tech, style: TextStyle(fontSize: 11, fontWeight: isChosen ? FontWeight.bold : FontWeight.normal)),
-                              selected: isChosen,
-                              selectedColor: AppTheme.primaryContainer,
-                              onSelected: (selected) {
-                                setSheetState(() {
-                                  technicianController.text = selected ? tech : '';
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 8),
-                        TextFormField(
-                          controller: technicianController,
-                          decoration: const InputDecoration(
-                            hintText: 'Ketik nama teknisi atau pilih dari rekomendasi di atas...',
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Upload Foto Bukti Selesai Ditindaklanjuti
-                      if (isProofNeeded) ...[
-                        const Text(
-                          'Upload Foto Bukti Selesai Ditindaklanjuti',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: proofPhotoPath != null
-                                ? AppTheme.primaryContainer.withValues(alpha: 0.4)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: proofPhotoPath != null ? AppTheme.primary : AppTheme.border,
-                              width: proofPhotoPath != null ? 1.5 : 1.0,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              GestureDetector(
-                                onTap: () {
-                                  if (proofPhotoPath != null) {
-                                    showImagePreviewDialog(
-                                      context,
-                                      proofPhotoPath!,
-                                      'Bukti Lapangan: ${report.code}',
-                                    );
-                                  }
-                                },
-                                child: Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primaryContainer,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: proofPhotoPath != null
-                                        ? buildAppImage(proofPhotoPath!, fit: BoxFit.cover)
-                                        : const Icon(Icons.add_a_photo_outlined, color: AppTheme.primary),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      proofPhotoPath != null
-                                          ? 'Foto Bukti Hasil Perbaikan Siap'
-                                          : 'Lampirkan Foto Bukti Lapangan',
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      proofPhotoPath != null
-                                          ? (proofSourceName != null
-                                              ? 'Sumber: $proofSourceName (Ketuk untuk zoom)'
-                                              : 'Foto bukti terlampir (Ketuk untuk zoom)')
-                                          : 'Pilih dari Kamera atau Galeri ponsel',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: proofPhotoPath != null ? AppTheme.primary : AppTheme.textSecondary,
-                                        fontWeight: proofPhotoPath != null ? FontWeight.w600 : FontWeight.normal,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (proofPhotoPath != null) ...[
-                                IconButton(
-                                  icon: const Icon(Icons.edit_outlined, size: 20, color: AppTheme.primary),
-                                  tooltip: 'Ganti Foto',
-                                  onPressed: () async {
-                                    final res = await PhotoPickerHelper.pickImageWithSheet(
-                                      context,
-                                      title: 'Ganti Foto Bukti',
-                                      subtitle: 'Ambil dari kamera atau pilih dari galeri',
-                                    );
-                                    if (res != null) {
-                                      setSheetState(() {
-                                        proofPhotoPath = res.path;
-                                        proofSourceName = res.sourceName;
-                                      });
-                                    }
-                                  },
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline, size: 20, color: AppTheme.urgentRed),
-                                  tooltip: 'Hapus Foto',
-                                  onPressed: () {
-                                    setSheetState(() {
-                                      proofPhotoPath = null;
-                                      proofSourceName = null;
-                                    });
-                                  },
-                                ),
-                              ] else
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.primary,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  icon: const Icon(Icons.add_photo_alternate_rounded, size: 16),
-                                  label: const Text('Pilih Foto', style: TextStyle(fontSize: 12)),
-                                  onPressed: () async {
-                                    final res = await PhotoPickerHelper.pickImageWithSheet(
-                                      context,
-                                      title: 'Foto Bukti Lapangan',
-                                      subtitle: 'Ambil foto dari kamera atau pilih file galeri',
-                                    );
-                                    if (res != null) {
-                                      setSheetState(() {
-                                        proofPhotoPath = res.path;
-                                        proofSourceName = res.sourceName;
-                                      });
-                                    }
-                                  },
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Catatan Penanganan
-                      Text(
-                        selectedStatus == ReportStatus.diperbaiki
-                            ? 'Catatan Tindakan Perbaikan (Opsional)'
-                            : (selectedStatus == ReportStatus.ditolak
-                                ? 'Alasan Penolakan (Opsional)'
-                                : 'Catatan / Instruksi Pengerjaan (Opsional)'),
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: noteController,
-                        maxLines: 3,
-                        decoration: InputDecoration(
-                          hintText: selectedStatus == ReportStatus.diperbaiki
-                              ? 'Contoh: Freon telah diisi ulang dan filter dibersihkan...'
-                              : (selectedStatus == ReportStatus.ditolak
-                                  ? 'Contoh: Kerusakan bukan merupakan aset fasilitas kampus...'
-                                  : 'Tambahkan instruksi teknisi atau estimasi pengerjaan...'),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: selectedStatus?.color ?? AppTheme.primary,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        onPressed: () {
-                          if (selectedStatus != null) {
-                            final proofUrl = proofPhotoPath;
-                            final techToSave = technicianController.text.trim().isNotEmpty
-                                ? technicianController.text.trim()
-                                : (report.assignedTechnician ?? 'Pak Bambang (HVAC)');
-
-                            String noteToSave = noteController.text.trim();
-                            if (noteToSave.isEmpty) {
-                              if (selectedStatus == ReportStatus.diproses) {
-                                noteToSave = 'Laporan diverifikasi sarpras dan ditugaskan ke $techToSave.';
-                              } else if (selectedStatus == ReportStatus.diperbaiki) {
-                                noteToSave = 'Pekerjaan perbaikan fisik di lokasi selesai dikerjakan oleh $techToSave.';
-                              } else if (selectedStatus == ReportStatus.selesai) {
-                                noteToSave = 'Laporan resmi diselesaikan dan fasilitas telah berfungsi normal.';
-                              } else if (selectedStatus == ReportStatus.ditolak) {
-                                noteToSave = 'Laporan ditolak oleh sarpras karena tidak memenuhi kriteria pelaporan.';
-                              } else {
-                                noteToSave = 'Status laporan diperbarui menjadi ${selectedStatus!.label}.';
-                              }
-                            }
-
-                            final updatedStatus = selectedStatus!;
-
-                            widget.repository.updateReportStatus(
-                              reportId: report.id,
-                              nextStatus: updatedStatus,
-                              note: noteToSave,
-                              assignedTechnician: techToSave,
-                              priority: selectedPriority,
-                              proofPhotoUrl: proofUrl,
-                            );
-
-                            if (Navigator.canPop(sheetCtx)) {
-                              Navigator.pop(sheetCtx);
-                            }
-
-                            // Switch filter tab agar admin langsung melihat laporan dengan status barunya
-                            setState(() {
-                              _filterStatus = updatedStatus;
-                            });
-
-                            messenger.showSnackBar(
-                              SnackBar(
-                                backgroundColor: AppTheme.primary,
-                                content: Text('Status tiket ${report.code} berhasil diperbarui ke ${updatedStatus.label}!'),
-                                duration: const Duration(seconds: 3),
-                              ),
-                            );
-                          }
-                        },
-                        child: Text(
-                          'Simpan Pembaruan Status ke ${selectedStatus?.label ?? ""}',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
+      repository: widget.repository,
+      report: report,
+      onUpdated: (updatedStatus) {
+        if (!mounted) return;
+        setState(() {
+          _filterStatus = updatedStatus;
+        });
       },
     );
   }
@@ -461,14 +67,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         final filteredReports = allReports.where((r) {
           final matchStatus = _filterStatus == null || r.status == _filterStatus;
           final matchBuilding = _filterBuilding == null || r.building == _filterBuilding;
-          final matchPriority = _filterPriority == null || r.priority == _filterPriority;
           final matchSearch = _searchQuery.isEmpty ||
               r.code.toLowerCase().contains(_searchQuery.toLowerCase()) ||
               r.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
               r.reporterName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
               r.room.toLowerCase().contains(_searchQuery.toLowerCase());
 
-          return matchStatus && matchBuilding && matchPriority && matchSearch;
+          return matchStatus && matchBuilding && matchSearch;
         }).toList();
 
         final adminUser = widget.repository.currentUser;
@@ -514,39 +119,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ],
             ),
-            actions: [
-              Container(
-                margin: const EdgeInsets.only(right: 14),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFA7F3D0)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF15803D),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Live Sarpras',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F4A25),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ),
           body: CampusBackground(
             child: Column(
@@ -557,48 +129,44 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: Row(
                   children: [
-                    _buildAdminMetricTile(
+                    ReportStatusMetricTile(
                       label: 'Dilaporkan',
                       count: allReports.where((r) => r.status == ReportStatus.dilaporkan).length,
                       color: ReportStatus.dilaporkan.color,
                       bg: ReportStatus.dilaporkan.containerColor,
-                      status: ReportStatus.dilaporkan,
                       isSelected: _filterStatus == ReportStatus.dilaporkan,
                       onTap: () => setState(() {
                         _filterStatus = _filterStatus == ReportStatus.dilaporkan ? null : ReportStatus.dilaporkan;
                       }),
                     ),
                     const SizedBox(width: 6),
-                    _buildAdminMetricTile(
+                    ReportStatusMetricTile(
                       label: 'Diproses',
                       count: allReports.where((r) => r.status == ReportStatus.diproses).length,
                       color: ReportStatus.diproses.color,
                       bg: ReportStatus.diproses.containerColor,
-                      status: ReportStatus.diproses,
                       isSelected: _filterStatus == ReportStatus.diproses,
                       onTap: () => setState(() {
                         _filterStatus = _filterStatus == ReportStatus.diproses ? null : ReportStatus.diproses;
                       }),
                     ),
                     const SizedBox(width: 6),
-                    _buildAdminMetricTile(
+                    ReportStatusMetricTile(
                       label: 'Diperbaiki',
                       count: allReports.where((r) => r.status == ReportStatus.diperbaiki).length,
                       color: ReportStatus.diperbaiki.color,
                       bg: ReportStatus.diperbaiki.containerColor,
-                      status: ReportStatus.diperbaiki,
                       isSelected: _filterStatus == ReportStatus.diperbaiki,
                       onTap: () => setState(() {
                         _filterStatus = _filterStatus == ReportStatus.diperbaiki ? null : ReportStatus.diperbaiki;
                       }),
                     ),
                     const SizedBox(width: 6),
-                    _buildAdminMetricTile(
+                    ReportStatusMetricTile(
                       label: 'Selesai',
                       count: allReports.where((r) => r.status == ReportStatus.selesai).length,
                       color: ReportStatus.selesai.color,
                       bg: ReportStatus.selesai.containerColor,
-                      status: ReportStatus.selesai,
                       isSelected: _filterStatus == ReportStatus.selesai,
                       onTap: () => setState(() {
                         _filterStatus = _filterStatus == ReportStatus.selesai ? null : ReportStatus.selesai;
@@ -608,128 +176,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
 
-              // Filter & Search Box
+              // Filter & Search Bar (seragam dengan role mahasiswa)
               Container(
                 decoration: const BoxDecoration(
                   color: AppTheme.surface,
                   border: Border(bottom: BorderSide(color: AppTheme.border, width: 1)),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Search Bar
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                      child: TextField(
-                        controller: _searchController,
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.search, size: 20),
-                          hintText: 'Cari tiket, pelapor, atau ruangan...',
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 18),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                )
-                              : null,
-                        ),
-                        onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                      ),
-                    ),
-
-                    // Filter Baris 1: Status Laporan
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                      child: Row(
-                        children: [
-                          ChoiceChip(
-                            label: const Text('Semua Antrian'),
-                            selected: _filterStatus == null,
-                            selectedColor: AppTheme.primaryContainer,
-                            labelStyle: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _filterStatus == null ? FontWeight.bold : FontWeight.normal,
-                              color: _filterStatus == null ? AppTheme.primaryDark : AppTheme.textPrimary,
-                            ),
-                            onSelected: (_) => setState(() => _filterStatus = null),
-                          ),
-                          const SizedBox(width: 8),
-                          ...ReportStatus.values.map((st) {
-                            final isSelected = _filterStatus == st;
-                            final count = allReports.where((r) => r.status == st).length;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text('${st.label} ($count)'),
-                                selected: isSelected,
-                                selectedColor: st.containerColor,
-                                labelStyle: TextStyle(
-                                  fontSize: 12,
-                                  color: isSelected ? st.color : AppTheme.textSecondary,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                ),
-                                onSelected: (val) => setState(() {
-                                  _filterStatus = val ? st : null;
-                                }),
-                              ),
-                            );
-                          }),
-                        ],
-                      ),
-                    ),
-
-                    // Filter Baris 2: Gedung & Urgensi
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-                      child: Row(
-                        children: [
-                          // Filter Gedung Dropdown
-                          Expanded(
-                            child: DropdownButtonFormField<String?>(
-                              isExpanded: true,
-                              initialValue: _filterBuilding,
-                              decoration: const InputDecoration(
-                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                isDense: true,
-                              ),
-                              items: [
-                                const DropdownMenuItem(value: null, child: Text('Semua Gedung', overflow: TextOverflow.ellipsis)),
-                                ...widget.repository.buildings.map(
-                                  (bldg) => DropdownMenuItem(value: bldg, child: Text(bldg, overflow: TextOverflow.ellipsis)),
-                                ),
-                              ],
-                              onChanged: (val) => setState(() => _filterBuilding = val),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-
-                          // Filter Urgensi Dropdown
-                          Expanded(
-                            child: DropdownButtonFormField<ReportPriority?>(
-                              isExpanded: true,
-                              initialValue: _filterPriority,
-                              decoration: const InputDecoration(
-                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                isDense: true,
-                              ),
-                              items: [
-                                const DropdownMenuItem(value: null, child: Text('Semua Urgensi', overflow: TextOverflow.ellipsis)),
-                                ...ReportPriority.values.map(
-                                  (p) => DropdownMenuItem(value: p, child: Text(p.label, overflow: TextOverflow.ellipsis)),
-                                ),
-                              ],
-                              onChanged: (val) => setState(() => _filterPriority = val),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                  ],
+                child: ExpandableReportFilterBar(
+                  availableStatuses: ReportStatus.values,
+                  buildings: widget.repository.buildings,
+                  selectedStatus: _filterStatus,
+                  selectedBuilding: _filterBuilding,
+                  searchQuery: _searchQuery,
+                  searchController: _searchController,
+                  searchHint: 'Cari tiket, pelapor, ruangan...',
+                  onStatusChanged: (st) => setState(() => _filterStatus = st),
+                  onBuildingChanged: (bldg) => setState(() => _filterBuilding = bldg),
+                  onSearchChanged: (q) => setState(() => _searchQuery = q),
+                  onResetFilters: () => setState(() {
+                    _filterStatus = null;
+                    _filterBuilding = null;
+                    _searchQuery = '';
+                    _searchController.clear();
+                  }),
                 ),
               ),
 
@@ -763,7 +232,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                 textAlign: TextAlign.center,
                               ),
-                              if (_filterStatus != null || _filterBuilding != null || _filterPriority != null || _searchQuery.isNotEmpty) ...[
+                              if (_filterStatus != null || _filterBuilding != null || _searchQuery.isNotEmpty) ...[
                                 const SizedBox(height: 16),
                                 ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
@@ -776,7 +245,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                     setState(() {
                                       _filterStatus = null;
                                       _filterBuilding = null;
-                                      _filterPriority = null;
                                       _searchQuery = '';
                                       _searchController.clear();
                                     });
@@ -796,201 +264,56 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, idx) {
                           final report = filteredReports[idx];
-                          return Card(
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              side: const BorderSide(color: AppTheme.border, width: 1.2),
+                          void openDetail() {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ReportDetailScreen(
+                                  reportId: report.id,
+                                  repository: widget.repository,
+                                ),
+                              ),
+                            );
+                          }
+
+                          final isEditableByAdmin = report.status == ReportStatus.dilaporkan;
+
+                          return ReportTicketCard(
+                            report: report,
+                            categoryIcon: getReportCategoryIcon(
+                              report.categoryId,
+                              categories: widget.repository.categories,
                             ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(15),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  // Header Tiket
-                                  Row(
-                                    children: [
-                                      // Prioritas Pill
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: report.priority.color.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              report.priority == ReportPriority.darurat
-                                                  ? Icons.warning_amber_rounded
-                                                  : (report.priority == ReportPriority.tinggi
-                                                      ? Icons.priority_high_rounded
-                                                      : (report.priority == ReportPriority.sedang
-                                                          ? Icons.tune_rounded
-                                                          : Icons.arrow_downward_rounded)),
-                                              size: 13,
-                                              color: report.priority.color,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              report.priority.label,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: report.priority.color,
-                                              ),
-                                            ),
-                                          ],
+                            categoryColor: getReportCategoryColor(report.categoryId),
+                            timeLabel: _timeAgo(report.createdAt),
+                            showReporter: true,
+                            showProgressStepper: false,
+                            onTap: openDetail,
+                            footerActions: !isEditableByAdmin
+                                ? SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppTheme.textPrimary,
+                                        side: const BorderSide(color: AppTheme.border, width: 1.2),
+                                        minimumSize: const Size.fromHeight(44),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          report.code,
-                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.3),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                      icon: const Icon(Icons.visibility_outlined, size: 16),
+                                      label: Text(
+                                        report.status == ReportStatus.diproses &&
+                                                (report.assignedTechnician == null ||
+                                                    report.assignedTechnician!.trim().isEmpty)
+                                            ? 'Lihat Detail Tiket (Menunggu Teknisi)'
+                                            : 'Lihat Detail Tiket',
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                                       ),
-                                      const SizedBox(width: 8),
-                                      // Status Badge
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: report.status.containerColor,
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                color: report.status.color,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              report.status.label,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: report.status.color,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-
-                                  // Judul Keluhan
-                                  Text(
-                                    report.title,
-                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary, height: 1.3),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    report.description,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.3),
-                                  ),
-                                  const SizedBox(height: 10),
-
-                                  // Info Lokasi & Pelapor
-                                  Row(
-                                    children: [
-                                      const Icon(Icons.place_outlined, size: 14, color: AppTheme.primaryDark),
-                                      const SizedBox(width: 4),
-                                      Expanded(
-                                        child: Text(
-                                          report.locationString,
-                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        '${report.reporterName.split(" ").first} • ${_timeAgo(report.createdAt)}',
-                                        style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
-                                      ),
-                                    ],
-                                  ),
-
-                                  // Teknisi Ditugaskan
-                                  if (report.assignedTechnician != null) ...[
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.handyman_rounded, size: 13, color: AppTheme.primaryDark),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            'Teknisi: ${report.assignedTechnician}',
-                                            style: const TextStyle(fontSize: 11, color: AppTheme.primaryDark, fontWeight: FontWeight.w700),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
+                                      onPressed: openDetail,
                                     ),
-                                  ],
-
-                                  // Indikator Foto Kendala & Foto Bukti
-                                  if (report.photos.isNotEmpty || report.proofPhotos.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 6,
-                                      children: [
-                                        if (report.photos.isNotEmpty)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFF1F5F9),
-                                              borderRadius: BorderRadius.circular(6),
-                                              border: Border.all(color: AppTheme.border),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Icon(Icons.camera_alt_outlined, size: 12, color: AppTheme.textSecondary),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  '${report.photos.length} Foto Kendala',
-                                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        if (report.proofPhotos.isNotEmpty)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: AppTheme.primaryContainer,
-                                              borderRadius: BorderRadius.circular(6),
-                                            ),
-                                            child: const Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(Icons.verified_rounded, size: 12, color: AppTheme.primaryDark),
-                                                SizedBox(width: 4),
-                                                Text(
-                                                  'Bukti Selesai Terlampir',
-                                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                  const SizedBox(height: 12),
-
-                                  // Tombol Perbarui Status & Detail Tiket
-                                  Row(
+                                  )
+                                : Row(
                                     children: [
                                       Expanded(
                                         child: ElevatedButton.icon(
@@ -998,7 +321,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                             backgroundColor: AppTheme.primaryDark,
                                             foregroundColor: Colors.white,
                                             minimumSize: const Size.fromHeight(44),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
                                           ),
                                           icon: const Icon(Icons.edit_note_rounded, size: 18),
                                           label: const Text(
@@ -1013,28 +338,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: AppTheme.textPrimary,
                                           side: const BorderSide(color: AppTheme.border, width: 1.2),
-                                          minimumSize: const Size(90, 44),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                          minimumSize: const Size(92, 44),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
                                         ),
                                         icon: const Icon(Icons.arrow_forward_ios_rounded, size: 12),
-                                        label: const Text('Detail', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                                        onPressed: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) => ReportDetailScreen(
-                                                reportId: report.id,
-                                                repository: widget.repository,
-                                              ),
-                                            ),
-                                          );
-                                        },
+                                        label: const Text(
+                                          'Detail',
+                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                        ),
+                                        onPressed: openDetail,
                                       ),
                                     ],
                                   ),
-                                ],
-                              ),
-                            ),
                           );
                         },
                       ),
@@ -1046,16 +363,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     },
   );
 }
+}
 
-  Widget _buildAdminMetricTile({
-    required String label,
-    required int count,
-    required Color color,
-    required Color bg,
-    required ReportStatus status,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
+/// Kartu metrik status interaktif yang dipakai bersama di dashboard Admin dan Teknisi.
+class ReportStatusMetricTile extends StatelessWidget {
+  final String label;
+  final int count;
+  final Color color;
+  final Color bg;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const ReportStatusMetricTile({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.color,
+    required this.bg,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Expanded(
       child: Material(
         color: Colors.transparent,
@@ -1113,26 +443,104 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 }
 
-// ==========================================
-// 2. DASHBOARD STATISTIK & SLA (FR-18)
-// ==========================================
-class AdminStatsScreen extends StatelessWidget {
+// Dashboard Statistik & SLA
+class AdminStatsScreen extends StatefulWidget {
   final FacilityRepository repository;
+  final bool isTechnicianScope;
 
-  const AdminStatsScreen({super.key, required this.repository});
+  const AdminStatsScreen({
+    super.key,
+    required this.repository,
+    this.isTechnicianScope = false,
+  });
+
+  @override
+  State<AdminStatsScreen> createState() => _AdminStatsScreenState();
+}
+
+class _AdminStatsScreenState extends State<AdminStatsScreen> {
+  ReportStatus? _selectedStatus;
+  String? _selectedBuilding;
+  bool _hideZeroCategories = false;
+
+  String _escapeCsv(String value) {
+    var cleaned = value.replaceAll('"', '""').replaceAll('\n', ' ').replaceAll('\r', ' ');
+    final trimmedStart = cleaned.trimLeft();
+    if (trimmedStart.isNotEmpty &&
+        ('=+-@\t'.contains(trimmedStart[0]))) {
+      cleaned = "'$cleaned";
+    }
+    return '"$cleaned"';
+  }
+
+  Future<void> _copyCsvRecap(List<FacilityReport> reports) async {
+    final buffer = StringBuffer()
+      ..writeln('Kode,Pelapor,NIM,Kategori,Gedung,Ruangan,Judul,Status,Teknisi,Rating');
+    for (final r in reports) {
+      buffer.writeln([
+        _escapeCsv(r.code),
+        _escapeCsv(r.reporterName),
+        _escapeCsv(r.reporterNim),
+        _escapeCsv(r.categoryName),
+        _escapeCsv(r.building),
+        _escapeCsv(r.room),
+        _escapeCsv(r.title),
+        _escapeCsv(r.status.label),
+        _escapeCsv(r.assignedTechnician ?? '-'),
+        r.rating?.toString() ?? '-',
+      ].join(','));
+    }
+
+    var copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    } catch (_) {
+      copied = false;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppTheme.primaryDark,
+        content: Text(
+          !copied
+              ? 'Gagal menyalin rekap CSV ke clipboard.'
+              : (reports.isEmpty
+                  ? 'Header rekap CSV disalin ke clipboard (belum ada laporan).'
+                  : 'Rekap CSV (${reports.length} laporan) disalin ke clipboard.'),
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: repository,
+      listenable: widget.repository,
       builder: (context, _) {
-        final reports = repository.reports;
-        final total = repository.totalReports;
-        final completed = repository.completedReports;
-        final inProgress = reports.where((r) => r.status == ReportStatus.diproses || r.status == ReportStatus.diperbaiki).length;
-        final rate = total > 0 ? (completed / total * 100).toInt() : 100;
-        final avgRating = repository.averageRating;
-        final healthScore = total > 0 ? ((completed + (inProgress * 0.5)) / total * 100).toInt() : 100;
+        final reports = widget.isTechnicianScope
+            ? widget.repository.reports
+                .where((r) =>
+                    r.status == ReportStatus.diproses ||
+                    r.status == ReportStatus.diperbaiki ||
+                    r.status == ReportStatus.selesai)
+                .toList()
+            : widget.repository.reports;
+        final total = reports.length;
+        final completed = reports.where((r) => r.isTrulyCompleted).length;
+        final inProgress = reports
+            .where((r) => r.status == ReportStatus.diproses || r.status == ReportStatus.diperbaiki)
+            .length;
+        final rate = total > 0 ? (completed / total * 100).round() : 0;
+        final rated = reports.where((r) => r.rating != null).toList();
+        final avgRating = rated.isEmpty
+            ? 0.0
+            : rated.fold<int>(0, (sum, r) => sum + (r.rating ?? 0)) / rated.length;
+        final healthScore = total > 0
+            ? ((completed + (inProgress * 0.5)) / total * 100).round()
+            : 0;
+        final isCompactPhone = MediaQuery.sizeOf(context).width < 360;
 
         return Scaffold(
           backgroundColor: AppTheme.background,
@@ -1150,20 +558,24 @@ class AdminStatsScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: const Color(0xFFA7F3D0)),
                   ),
-                  child: const Icon(Icons.insights_rounded, color: AppTheme.primaryDark, size: 20),
+                  child: const Icon(Icons.bar_chart_rounded, color: AppTheme.primaryDark, size: 20),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Statistik & Kinerja Sarpras',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
+                        widget.isTechnicianScope
+                            ? 'Statistik Kinerja Teknisi'
+                            : 'Statistik & Kinerja Sarpras',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
                       ),
                       Text(
-                        'Executive Health & SLA Universitas Mulia',
-                        style: TextStyle(
+                        widget.isTechnicianScope
+                            ? 'Monitoring Perbaikan & Kepuasan Kampus UM'
+                            : 'Analitik Laporan & Sebaran Kampus UM',
+                        style: const TextStyle(
                           fontSize: 11,
                           color: AppTheme.textSecondary,
                           fontWeight: FontWeight.w500,
@@ -1178,458 +590,228 @@ class AdminStatsScreen extends StatelessWidget {
           ),
           body: CampusBackground(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. Executive Summary & Health Index Card (Biophilic Deep Forest)
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF15803D), Color(0xFF0F4A25)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-                    boxShadow: AppTheme.cardShadow,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildExecutiveHero(
+                    total: total,
+                    completed: completed,
+                    inProgress: inProgress,
+                    rate: rate,
+                    avgRating: avgRating,
+                    healthScore: healthScore,
+                    isCompactPhone: isCompactPhone,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFA7F3D0),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'Indeks Kesiapan Sarpras',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '$healthScore% Prima',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          _buildExecutiveKpi(
-                            label: 'Total Masuk',
-                            value: '$total',
-                            icon: Icons.all_inbox_rounded,
-                          ),
-                          _buildExecutiveKpi(
-                            label: 'Tertangani',
-                            value: '$completed',
-                            subValue: '$rate%',
-                            icon: Icons.task_alt_rounded,
-                          ),
-                          _buildExecutiveKpi(
-                            label: 'Proses Kerja',
-                            value: '$inProgress',
-                            icon: Icons.build_circle_rounded,
-                          ),
-                          _buildExecutiveKpi(
-                            label: 'Kepuasan',
-                            value: avgRating.toStringAsFixed(1),
-                            subValue: '★',
-                            icon: Icons.star_rounded,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(12),
+                  const SizedBox(height: 18),
+
+                  // 1. Diagram Batang Vertikal: Distribusi Status Penanganan
+                  _buildStatusBarChartCard(reports: reports, total: total),
+                  const SizedBox(height: 16),
+
+                  // 2. Diagram Batang Horizontal Terurut: Statistik Kategori Fasilitas
+                  _buildCategoryBarChartCard(reports: reports, total: total),
+                  const SizedBox(height: 16),
+
+                  // 3. Diagram Batang Bertumpuk: Sebaran Beban Kerusakan per Gedung
+                  _buildBuildingBarChartCard(reports: reports, total: total),
+                  const SizedBox(height: 18),
+
+                  SizedBox(
+                    height: 48,
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryDark,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.shield_outlined, color: Color(0xFFA7F3D0), size: 16),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'SLA Target Sarpras: Respons kendala di bawah 2 jam tercapai 96%.',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        elevation: 0,
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 2. Status Penanganan Laporan (Distribusi Status)
-                const Text(
-                  'Distribusi Status Penanganan',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: const BorderSide(color: AppTheme.border, width: 1.2),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: ReportStatus.values.map((st) {
-                        final count = reports.where((r) => r.status == st).length;
-                        final percent = total > 0 ? (count / total) : 0.0;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 10,
-                                    height: 10,
-                                    decoration: BoxDecoration(color: st.color, shape: BoxShape.circle),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    st.label,
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: st.color),
-                                  ),
-                                  const Spacer(),
-                                  Text(
-                                    '$count Tiket (${(percent * 100).toInt()}%)',
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  value: percent,
-                                  minHeight: 8,
-                                  backgroundColor: AppTheme.border,
-                                  valueColor: AlwaysStoppedAnimation<Color>(st.color),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 3. Breakdown per Kategori Fasilitas
-                const Text(
-                  'Statistik per Kategori Fasilitas',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: const BorderSide(color: AppTheme.border, width: 1.2),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: repository.categories.map((cat) {
-                        final count = reports.where((r) => r.categoryId == cat.id).length;
-                        final percent = total > 0 ? (count / total) : 0.0;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primaryContainer,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Icon(cat.icon, size: 16, color: AppTheme.primaryDark),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      cat.name,
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
-                                    ),
-                                  ),
-                                  Text(
-                                    '$count Laporan',
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  value: percent,
-                                  minHeight: 6,
-                                  backgroundColor: AppTheme.border,
-                                  valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.secondary),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 4. Analisis Sebaran 5 Gedung Resmi
-                const Text(
-                  'Sebaran Beban Kerusakan per Gedung',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: const BorderSide(color: AppTheme.border, width: 1.2),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: repository.buildings.map((bldg) {
-                        final bldgReports = reports.where((r) => r.building == bldg).toList();
-                        final count = bldgReports.length;
-                        final doneCount = bldgReports.where((r) => r.status == ReportStatus.selesai).length;
-                        final bldgPercent = total > 0 ? (count / total) : 0.0;
-
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.apartment_rounded, size: 18, color: AppTheme.primaryDark),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      bldg,
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-                                    ),
-                                  ),
-                                  Text(
-                                    '$doneCount/$count Tuntas',
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  value: bldgPercent,
-                                  minHeight: 6,
-                                  backgroundColor: AppTheme.border,
-                                  valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 5. Tingkat Urgensi Kerusakan Aktif
-                const Text(
-                  'Distribusi Prioritas & Tingkat Urgensi',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: const BorderSide(color: AppTheme.border, width: 1.2),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: ReportPriority.values.map((p) {
-                        final count = reports.where((r) => r.priority == p).length;
-                        return Expanded(
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 4),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: p.color.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: p.color.withValues(alpha: 0.25)),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  '$count',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: p.color,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  p.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: p.color,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // 6. Tombol Ekspor CSV
-                SizedBox(
-                  height: 48,
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryDark,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      icon: const Icon(Icons.copy_all_rounded, size: 20),
+                      label: const Text(
+                        'Salin Rekap Laporan (.CSV)',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                       ),
-                      elevation: 2,
-                      shadowColor: AppTheme.primary.withValues(alpha: 0.35),
+                      onPressed: () => _copyCsvRecap(reports),
                     ),
-                    icon: const Icon(Icons.download_rounded, size: 20),
-                    label: const Text(
-                      'Ekspor Rekap Laporan (.CSV)',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                    ),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('File rekap_laporan_sarpras_um.csv berhasil disiapkan dan diunduh.'),
-                          duration: Duration(seconds: 3),
-                        ),
-                      );
-                    },
                   ),
-                ),
-                const SizedBox(height: 24),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      );
-    },
-  );
-}
+        );
+      },
+    );
+  }
 
-  Widget _buildExecutiveKpi({
-    required String label,
-    required String value,
-    String? subValue,
-    required IconData icon,
+  Widget _buildExecutiveHero({
+    required int total,
+    required int completed,
+    required int inProgress,
+    required int rate,
+    required double avgRating,
+    required int healthScore,
+    required bool isCompactPhone,
   }) {
-    return Expanded(
+    final kpis = [
+      _ExecutiveKpiData(
+        label: 'Total Masuk',
+        value: '$total',
+        icon: Icons.all_inbox_rounded,
+      ),
+      _ExecutiveKpiData(
+        label: 'Tertangani',
+        value: '$completed',
+        badge: total > 0 ? '$rate%' : null,
+        icon: Icons.task_alt_rounded,
+      ),
+      _ExecutiveKpiData(
+        label: 'Proses Kerja',
+        value: '$inProgress',
+        icon: Icons.engineering_rounded,
+      ),
+      _ExecutiveKpiData(
+        label: 'Kepuasan',
+        value: avgRating > 0 ? avgRating.toStringAsFixed(1) : '-',
+        badge: avgRating > 0 ? '/ 5' : null,
+        icon: Icons.star_rounded,
+      ),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF15803D), Color(0xFF0F4A25)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        boxShadow: AppTheme.cardShadow,
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: Colors.white.withValues(alpha: 0.8), size: 20),
-          const SizedBox(height: 4),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Ringkasan Operasional Sarpras',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      total == 0
+                          ? 'Belum ada laporan fasilitas yang masuk'
+                          : '$completed dari $total laporan selesai ditindaklanjuti',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                ),
+                child: Text(
+                  total == 0 ? 'Belum ada data' : '$healthScore% Progres',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (isCompactPhone)
+            Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: _buildHeroMetricTile(kpis[0])),
+                    const SizedBox(width: 8),
+                    Expanded(child: _buildHeroMetricTile(kpis[1])),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: _buildHeroMetricTile(kpis[2])),
+                    const SizedBox(width: 8),
+                    Expanded(child: _buildHeroMetricTile(kpis[3])),
+                  ],
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                for (int i = 0; i < kpis.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: _buildHeroMetricTile(kpis[i])),
+                ],
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroMetricTile(_ExecutiveKpiData kpi) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(kpi.icon, color: AppTheme.mintAccent, size: 17),
+          const SizedBox(height: 6),
+          Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                value,
+                kpi.value,
                 style: const TextStyle(
-                  fontSize: 17,
+                  fontSize: 18,
                   fontWeight: FontWeight.w900,
                   color: Colors.white,
                 ),
               ),
-              if (subValue != null) ...[
-                const SizedBox(width: 2),
-                Text(
-                  subValue,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white.withValues(alpha: 0.9),
+              if (kpi.badge != null) ...[
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text(
+                    kpi.badge!,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.mintAccent,
+                    ),
                   ),
                 ),
               ],
@@ -1637,13 +819,795 @@ class AdminStatsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            label,
+            kpi.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 10,
-              color: Colors.white.withValues(alpha: 0.85),
+              fontSize: 11,
+              color: Colors.white.withValues(alpha: 0.88),
               fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusBarChartCard({
+    required List<FacilityReport> reports,
+    required int total,
+  }) {
+    final counts = <ReportStatus, int>{
+      for (final st in ReportStatus.values)
+        st: reports.where((r) => r.status == st).length,
+    };
+    final maxCount = counts.values.fold<int>(0, math.max);
+    final yMax = maxCount <= 0 ? 4 : maxCount;
+    final yMid = (yMax / 2).ceil();
+    final activeStatus = _selectedStatus ??
+        (total > 0
+            ? counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key
+            : ReportStatus.dilaporkan);
+    final activeCount = counts[activeStatus] ?? 0;
+    final activePercent = total > 0 ? (activeCount / total * 100).round() : 0;
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: AppTheme.border, width: 1.2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildChartSectionHeader(
+              icon: Icons.bar_chart_rounded,
+              title: 'Diagram Status Penanganan',
+              subtitle: 'Jumlah tiket di setiap tahap tindak lanjut',
+              trailingText: '$total Tiket',
+            ),
+            const SizedBox(height: 14),
+            if (total == 0)
+              _buildChartEmptyBanner(
+                'Belum ada laporan masuk. Diagram batang akan terisi saat laporan pertama dikirim.',
+              )
+            else ...[
+              SizedBox(
+                height: 184,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Sumbu Y
+                    SizedBox(
+                      width: 26,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 18, bottom: 40),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('$yMax', style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                            Text('$yMid', style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                            const Text('0', style: TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Area Batang & Gridline
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            top: 22,
+                            bottom: 40,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: List.generate(
+                                3,
+                                (_) => Container(
+                                  height: 1,
+                                  color: AppTheme.border.withValues(alpha: 0.9),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: ReportStatus.values.map((st) {
+                              final count = counts[st] ?? 0;
+                              final ratio = yMax > 0 ? (count / yMax).clamp(0.0, 1.0) : 0.0;
+                              final isSelected = activeStatus == st;
+                              const maxBarHeight = 104.0;
+                              const maxFillHeight = 94.0;
+                              final barHeight = count == 0 ? 4.0 : math.max(12.0, maxFillHeight * ratio);
+
+                              return Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => setState(() => _selectedStatus = st),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          '$count',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
+                                            color: isSelected ? st.color : AppTheme.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          height: maxBarHeight,
+                                          alignment: Alignment.bottomCenter,
+                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: isSelected
+                                                ? st.containerColor.withValues(alpha: 0.45)
+                                                : AppTheme.surfaceMuted.withValues(alpha: 0.55),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: isSelected
+                                                ? Border.all(color: st.color.withValues(alpha: 0.45), width: 1.2)
+                                                : null,
+                                          ),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 260),
+                                            curve: Curves.easeOutCubic,
+                                            width: double.infinity,
+                                            height: barHeight,
+                                            decoration: BoxDecoration(
+                                              color: count == 0
+                                                  ? AppTheme.border
+                                                  : st.color,
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Icon(st.icon, size: 14, color: st.color),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          st.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                            color: isSelected ? st.color : AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: activeStatus.containerColor.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: activeStatus.color.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(activeStatus.icon, size: 18, color: activeStatus.color),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${activeStatus.label}: $activeCount dari $total tiket ($activePercent%)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryBarChartCard({
+    required List<FacilityReport> reports,
+    required int total,
+  }) {
+    final masterCats = widget.repository.categories;
+    final entries = masterCats.map((cat) {
+      final count = reports.where((r) => r.categoryId == cat.id).length;
+      return (category: cat, count: count);
+    }).toList();
+
+    final knownIds = masterCats.map((c) => c.id).toSet();
+    final orphanIds = <String, String>{};
+    for (final r in reports) {
+      if (!knownIds.contains(r.categoryId)) {
+        orphanIds.putIfAbsent(r.categoryId, () => r.categoryName);
+      }
+    }
+    for (final orphan in orphanIds.entries) {
+      final count = reports.where((r) => r.categoryId == orphan.key).length;
+      entries.add((
+        category: FacilityCategory(
+          id: orphan.key,
+          name: '${orphan.value} (Terhapus)',
+          icon: Icons.category_outlined,
+        ),
+        count: count,
+      ));
+    }
+    entries.sort((a, b) => b.count.compareTo(a.count));
+
+    final visibleEntries = _hideZeroCategories
+        ? entries.where((e) => e.count > 0).toList()
+        : entries;
+    final maxCount = entries.fold<int>(0, (prev, e) => math.max(prev, e.count));
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: AppTheme.border, width: 1.2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _buildChartSectionHeader(
+                    icon: Icons.align_horizontal_left_rounded,
+                    title: 'Diagram Kategori Fasilitas',
+                    subtitle: 'Diurutkan dari jumlah laporan terbanyak',
+                  ),
+                ),
+                if (total > 0) ...[
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: Text(
+                      _hideZeroCategories ? 'Terisi' : 'Semua',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: _hideZeroCategories ? AppTheme.primaryDark : AppTheme.textSecondary,
+                      ),
+                    ),
+                    selected: _hideZeroCategories,
+                    selectedColor: AppTheme.primaryContainer,
+                    backgroundColor: AppTheme.surfaceMuted,
+                    side: BorderSide(
+                      color: _hideZeroCategories ? AppTheme.primary : AppTheme.border,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (val) => setState(() => _hideZeroCategories = val),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (total == 0)
+              _buildChartEmptyBanner(
+                'Belum ada keluhan per kategori. Grafik batang horizontal akan muncul sesuai kategori laporan.',
+              )
+            else if (visibleEntries.isEmpty)
+              _buildChartEmptyBanner(
+                'Semua kategori saat ini memiliki 0 laporan.',
+              )
+            else
+              Column(
+                children: List.generate(visibleEntries.length, (idx) {
+                  final item = visibleEntries[idx];
+                  final count = item.count;
+                  final sharePercent = total > 0 ? (count / total * 100).round() : 0;
+                  final barRatio = maxCount > 0 ? (count / maxCount).clamp(0.0, 1.0) : 0.0;
+                  final isTop = idx == 0 && count > 0;
+
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: idx == visibleEntries.length - 1 ? 0 : 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: isTop ? AppTheme.primaryContainer : AppTheme.surfaceMuted,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(
+                                item.category.icon,
+                                size: 15,
+                                color: isTop ? AppTheme.primaryDark : AppTheme.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                item.category.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (isTop) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Terbanyak',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.primaryDark,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            Text(
+                              '$count ($sharePercent%)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: count > 0 ? AppTheme.primaryDark : AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          height: 12,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: AppTheme.surfaceMuted,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          alignment: Alignment.centerLeft,
+                          child: AnimatedFractionallySizedBox(
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeOutCubic,
+                            widthFactor: count == 0 ? 0.0 : math.max(0.05, barRatio),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: isTop ? AppTheme.primary : AppTheme.secondary,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBuildingBarChartCard({
+    required List<FacilityReport> reports,
+    required int total,
+  }) {
+    final buildings = List<String>.from(widget.repository.buildings);
+    for (final r in reports) {
+      if (!buildings.contains(r.building)) {
+        buildings.add(r.building);
+      }
+    }
+    final stats = buildings.map((bldg) {
+      final bldgReports = reports.where((r) => r.building == bldg).toList();
+      final done = bldgReports.where((r) => r.isTrulyCompleted).length;
+      final active = bldgReports
+          .where((r) => !r.isTrulyCompleted && r.status != ReportStatus.ditolak)
+          .length;
+      final rejected = bldgReports.where((r) => r.status == ReportStatus.ditolak).length;
+      return (
+        building: bldg,
+        total: bldgReports.length,
+        done: done,
+        active: active,
+        other: rejected,
+      );
+    }).toList();
+
+    final maxBldg = stats.fold<int>(0, (prev, s) => math.max(prev, s.total));
+    final yMax = maxBldg <= 0 ? 4 : maxBldg;
+    final selectedName = _selectedBuilding != null && buildings.contains(_selectedBuilding)
+        ? _selectedBuilding!
+        : (stats.isNotEmpty
+            ? (stats.reduce((a, b) => a.total >= b.total ? a : b)).building
+            : '');
+    final selectedStat = stats.where((s) => s.building == selectedName).firstOrNull;
+    final needsHorizontalScroll = stats.length > 5;
+
+    Widget buildBarsRow() {
+      final children = stats.map((s) {
+        final isSelected = s.building == selectedName;
+        const maxBarHeight = 104.0;
+        const maxFillHeight = 94.0;
+        final totalRatio = yMax > 0 ? (s.total / yMax).clamp(0.0, 1.0) : 0.0;
+        final totalHeight = s.total == 0 ? 4.0 : math.max(14.0, maxFillHeight * totalRatio);
+        final doneHeight = s.total > 0 ? totalHeight * (s.done / s.total) : 0.0;
+        final activeHeight = s.total > 0 ? totalHeight * (s.active / s.total) : 0.0;
+        final rejectedHeight = s.total > 0 ? totalHeight * (s.other / s.total) : 0.0;
+        final shortLabel = s.building.replaceFirst('Gedung ', '');
+
+        final barItem = InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _selectedBuilding = s.building),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Text(
+                  '${s.total}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
+                    color: isSelected ? AppTheme.primaryDark : AppTheme.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  height: maxBarHeight,
+                  alignment: Alignment.bottomCenter,
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppTheme.primaryContainer.withValues(alpha: 0.45)
+                        : AppTheme.surfaceMuted.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(10),
+                    border: isSelected
+                        ? Border.all(color: AppTheme.primary.withValues(alpha: 0.45), width: 1.2)
+                        : null,
+                  ),
+                  child: s.total == 0
+                      ? Container(
+                          width: double.infinity,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppTheme.border,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: totalHeight,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                if (rejectedHeight > 0)
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 260),
+                                    height: rejectedHeight,
+                                    width: double.infinity,
+                                    color: ReportStatus.ditolak.color,
+                                  ),
+                                if (activeHeight > 0)
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 260),
+                                    height: activeHeight,
+                                    width: double.infinity,
+                                    color: AppTheme.accent,
+                                  ),
+                                if (doneHeight > 0)
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 260),
+                                    height: doneHeight,
+                                    width: double.infinity,
+                                    color: AppTheme.primary,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  shortLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected ? AppTheme.primaryDark : AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        return needsHorizontalScroll
+            ? SizedBox(width: 64, child: barItem)
+            : Expanded(child: barItem);
+      }).toList();
+
+      return needsHorizontalScroll
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: children),
+            )
+          : Row(crossAxisAlignment: CrossAxisAlignment.end, children: children);
+    }
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: AppTheme.border, width: 1.2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildChartSectionHeader(
+              icon: Icons.apartment_rounded,
+              title: 'Sebaran Beban Kerusakan per Gedung',
+              subtitle: 'Perbandingan laporan aktif vs tuntas tiap gedung',
+              trailingText: '${buildings.length} Gedung',
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                _buildLegendItem(
+                  color: AppTheme.primary,
+                  icon: Icons.check_circle_outline_rounded,
+                  label: 'Tuntas',
+                ),
+                _buildLegendItem(
+                  color: AppTheme.accent,
+                  icon: Icons.pending_actions_rounded,
+                  label: 'Aktif / Proses',
+                ),
+                _buildLegendItem(
+                  color: ReportStatus.ditolak.color,
+                  icon: Icons.cancel_outlined,
+                  label: 'Ditolak',
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (total == 0)
+              _buildChartEmptyBanner(
+                'Belum ada beban kerusakan tercatat di gedung manapun.',
+              )
+            else ...[
+              SizedBox(
+                height: 166,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 26,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 18, bottom: 24),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('$yMax', style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                            Text('${(yMax / 2).ceil()}', style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                            const Text('0', style: TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            top: 22,
+                            bottom: 24,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: List.generate(
+                                3,
+                                (_) => Container(
+                                  height: 1,
+                                  color: AppTheme.border.withValues(alpha: 0.9),
+                                ),
+                              ),
+                            ),
+                          ),
+                          buildBarsRow(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selectedStat != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceMuted,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.apartment_rounded, size: 17, color: AppTheme.primaryDark),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          selectedStat.other > 0
+                              ? '${selectedStat.building}: ${selectedStat.done} tuntas, ${selectedStat.active} aktif, ${selectedStat.other} ditolak dari ${selectedStat.total} laporan'
+                              : '${selectedStat.building}: ${selectedStat.done} tuntas, ${selectedStat.active} aktif dari ${selectedStat.total} laporan',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChartSectionHeader({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    String? trailingText,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: AppTheme.primaryContainer,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: AppTheme.primaryDark),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.textPrimary,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (trailingText != null) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceMuted,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppTheme.border),
+            ),
+            child: Text(
+              trailingText,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primaryDark,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLegendItem({
+    required Color color,
+    required IconData icon,
+    required String label,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+        ),
+        const SizedBox(width: 5),
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChartEmptyBanner(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceMuted,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.insert_chart_outlined_rounded, size: 22, color: AppTheme.textSecondary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.textSecondary,
+                height: 1.35,
+              ),
             ),
           ),
         ],
@@ -1652,9 +1616,21 @@ class AdminStatsScreen extends StatelessWidget {
   }
 }
 
-// ==========================================
-// 3. MASTER DATA GEDUNG & FASILITAS (FR-13)
-// ==========================================
+class _ExecutiveKpiData {
+  final String label;
+  final String value;
+  final String? badge;
+  final IconData icon;
+
+  const _ExecutiveKpiData({
+    required this.label,
+    required this.value,
+    this.badge,
+    required this.icon,
+  });
+}
+
+// Master Data Gedung & Fasilitas
 class AdminMasterDataScreen extends StatelessWidget {
   final FacilityRepository? repository;
 
@@ -1689,7 +1665,11 @@ class AdminMasterDataScreen extends StatelessWidget {
                     return 'Nama gedung wajib diisi';
                   }
                   final clean = val.trim();
-                  if (!isEdit && repo.buildings.any((b) => b.toLowerCase() == clean.toLowerCase())) {
+                  final isDuplicate = repo.buildings.any(
+                    (b) => (!isEdit || b.toLowerCase() != existingBuilding.toLowerCase()) &&
+                        b.toLowerCase() == clean.toLowerCase(),
+                  );
+                  if (isDuplicate) {
                     return 'Gedung dengan nama ini sudah ada';
                   }
                   return null;
@@ -1813,6 +1793,14 @@ class AdminMasterDataScreen extends StatelessWidget {
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
                         return 'Nama kategori wajib diisi';
+                      }
+                      final clean = val.trim();
+                      final isDuplicate = repo.categories.any(
+                        (c) => (!isEdit || c.id != existingCategory.id) &&
+                            c.name.toLowerCase() == clean.toLowerCase(),
+                      );
+                      if (isDuplicate) {
+                        return 'Kategori dengan nama ini sudah ada';
                       }
                       return null;
                     },
@@ -2016,6 +2004,7 @@ class AdminMasterDataScreen extends StatelessWidget {
               ...bldgs.asMap().entries.map((entry) {
                 final index = entry.key + 1;
                 final bldg = entry.value;
+                final bldgCount = effectiveRepo.reports.where((r) => r.building == bldg).length;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 10),
                   elevation: 0,
@@ -2040,7 +2029,7 @@ class AdminMasterDataScreen extends StatelessWidget {
                       ),
                     ),
                     title: Text(bldg, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.textPrimary)),
-                    subtitle: const Text('Gedung Terverifikasi Sarpras UM', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                    subtitle: Text('$bldgCount laporan tercatat', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

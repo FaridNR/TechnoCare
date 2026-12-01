@@ -3,7 +3,9 @@
 Aplikasi Layanan Mahasiswa, Kesehatan Kampus, Bimbingan Konseling, dan Tanggap Darurat Mahasiswa Universitas Mulia.
 
 ## Architecture & Principles
+- **Superpowers**: Mandatory on every project task. Read `using-superpowers` before any action or reply, and route through process skills first (`brainstorming` before new features/changes, `systematic-debugging` before bugfixes, `writing-plans` + `executing-plans` or `subagent-driven-development` for multi-step tasks, `test-driven-development` when writing features/fixes, `verification-before-completion` before claiming work is done).
 - **Ponytail**: Lazy senior developer standard. YAGNI, fewest files, native Flutter widgets before third-party bloat.
+- **Impeccable**: Out-of-distribution UI craft Director standard; run `impeccable context`, match mode (Operate/Persuade/Read/Experience), enforce `reference/craft-floor.md` & `reference/audit.native.md`.
 - **UI/UX Pro Max**: Design intelligence, Organic Biophilic / Health Care palette (Emerald Green #15803D, Dark Slate #0F172A, Mint Canvas #F0FDF4 / #F8FAFC), 44px+ touch targets, responsive wrap layouts.
 - **Anti-Slop**: Human tone, no AI buzzwords, no em dashes (`—`), real or honest placeholder campus data, functional interactive elements.
 - **Modern Flutter 3.x+ API**:
