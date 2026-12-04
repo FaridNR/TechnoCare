@@ -1,8 +1,9 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/facility_database.dart';
-import '../data/facility_mock_data.dart';
 import '../models/facility_models.dart';
 
 class FacilityRepository extends ChangeNotifier {
@@ -17,9 +18,9 @@ class FacilityRepository extends ChangeNotifier {
   final List<String> _buildings = [];
   final List<FacilityCategory> _categories = [];
 
+  final Random _random = Random();
   Future<void> _dbQueue = Future<void>.value();
-  Future<void>? _initFuture;
-  bool _dbInitialized = false;
+  Timer? _refreshDebounce;
   bool _isDbLoading = false;
   String? _lastDbError;
   int _idSequence = 0;
@@ -31,35 +32,34 @@ class FacilityRepository extends ChangeNotifier {
   bool _isRememberLogin = false;
   String? _savedUsername;
 
-  FacilityRepository({FacilityDatabase? database})
-      : _db = database ?? FacilityDatabase() {
-    _users.addAll(FacilityMockData.initialUsers());
-    _reports.addAll(FacilityMockData.initialReports());
-    _notifications.addAll(FacilityMockData.initialNotifications());
-    _buildings.addAll(FacilityMockData.buildings);
-    _categories.addAll(FacilityMockData.categories);
-    // Aplikasi selalu mulai dari halaman Login terlebih dahulu
-    _currentUser = null;
-  }
+  /// Data baru dimuat dari Supabase setelah login; sebelum itu semua daftar kosong.
+  FacilityRepository({FacilityDatabase? database}) : _db = database ?? FacilityDatabase();
 
   String _nextId(String prefix) {
     _idSequence += 1;
-    return '${prefix}_${DateTime.now().microsecondsSinceEpoch}_$_idSequence';
+    final salt = _random.nextInt(1 << 32).toRadixString(36);
+    return '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_idSequence}_$salt';
   }
 
+  /// Perubahan tampil seketika di layar, lalu dikirim ke server berurutan di belakang.
   void _enqueueDbWrite(Future<void> Function() task) {
     _dbQueue = _dbQueue.then((_) async {
       try {
         await task();
       } catch (e) {
-        debugPrint('SQLite write error: $e');
-        if (_dbInitialized) {
-          _lastDbError = 'Gagal menyimpan perubahan ke database lokal.';
+        debugPrint('Supabase write error: $e');
+        if (isLoggedIn) {
+          _lastDbError = e is BackendException
+              ? e.message
+              : 'Gagal menyimpan perubahan ke server. Periksa koneksi internet lalu tarik layar untuk memuat ulang.';
           notifyListeners();
         }
       }
     });
   }
+
+  static bool _isLocalPhoto(String path) =>
+      path.isNotEmpty && !path.startsWith('http') && !path.startsWith('assets/');
 
   bool get isDbLoading => _isDbLoading;
   String? get lastDbError => _lastDbError;
@@ -70,13 +70,14 @@ class FacilityRepository extends ChangeNotifier {
     }
   }
 
-  /// Menunggu seluruh antrean penulisan SQLite selesai.
+  /// Menunggu seluruh antrean penulisan ke server selesai.
   Future<void> flushDatabase() => _dbQueue;
 
-  /// Menutup koneksi database SQLite.
+  /// Menutup langganan Realtime.
   Future<void> closeDatabase() async {
+    _refreshDebounce?.cancel();
     await _dbQueue;
-    await _db.close();
+    await _db.unsubscribe();
   }
 
   AppUser? get currentUser => _currentUser;
@@ -155,49 +156,91 @@ class FacilityRepository extends ChangeNotifier {
         .catchError((_) {});
   }
 
-  // Inisialisasi SQLite dan preferensi
-  Future<void> initDatabase() {
-    if (_dbInitialized) return Future<void>.value();
-    if (_initFuture != null) return _initFuture!;
-    _initFuture = _performInitDatabase();
-    return _initFuture!;
+  // Memuat data dari Supabase
+
+  Future<void> _loadSnapshot({bool notifyNewArrivals = false}) async {
+    final snapshot = await _db.loadAll();
+    final knownNotifIds = {for (final n in _notifications) n.id};
+
+    // Objek lama dipertahankan (isinya diperbarui) agar layar yang sedang terbuka ikut terbarui.
+    final existingUsers = {for (final u in _users) u.id: u};
+    final mergedUsers = [
+      for (final latest in snapshot.users)
+        if (existingUsers[latest.id] case final existing?)
+          existing
+            ..username = latest.username
+            ..name = latest.name
+            ..nim = latest.nim
+            ..prodi = latest.prodi
+        else
+          latest,
+    ];
+    _users
+      ..clear()
+      ..addAll(mergedUsers);
+    _buildings
+      ..clear()
+      ..addAll(snapshot.buildings);
+    _categories
+      ..clear()
+      ..addAll(snapshot.categories);
+
+    final existingById = {for (final r in _reports) r.id: r};
+    final merged = <FacilityReport>[];
+    for (final latest in snapshot.reports) {
+      final existing = existingById[latest.id];
+      if (existing != null) {
+        existing.syncFrom(latest);
+        merged.add(existing);
+      } else {
+        merged.add(latest);
+      }
+    }
+    _reports
+      ..clear()
+      ..addAll(merged);
+
+    _notifications
+      ..clear()
+      ..addAll(snapshot.notifications);
+
+    final currentId = _currentUser?.id;
+    if (currentId != null) {
+      _currentUser = _users.where((u) => u.id == currentId).firstOrNull;
+    }
+
+    if (notifyNewArrivals && _currentUser != null) {
+      _emitRealtimeNotifications(
+        snapshot.notifications
+            .where((n) => !knownNotifIds.contains(n.id) && _isVisibleToCurrentUser(n))
+            .toList(),
+      );
+    }
   }
 
-  Future<void> _performInitDatabase() async {
+  /// Memuat ulang data dari server (pull-to-refresh dan perubahan Realtime).
+  Future<void> refresh() async {
+    if (!isLoggedIn) return;
     await _dbQueue;
+    if (!isLoggedIn) return;
     try {
-      final snapshot = await _db.loadAll();
-      if (snapshot != null) {
-        _users
-          ..clear()
-          ..addAll(snapshot.users);
-        _buildings
-          ..clear()
-          ..addAll(snapshot.buildings);
-        _categories
-          ..clear()
-          ..addAll(snapshot.categories);
-        _reports
-          ..clear()
-          ..addAll(snapshot.reports);
-        _notifications
-          ..clear()
-          ..addAll(snapshot.notifications);
-        _dbInitialized = true;
-        notifyListeners();
-      }
+      await _loadSnapshot(notifyNewArrivals: true);
     } catch (e) {
-      debugPrint('SQLite init skipped: $e');
-    } finally {
-      _initFuture = null;
+      debugPrint('Supabase refresh error: $e');
+      _lastDbError = 'Gagal memuat data terbaru. Periksa koneksi internet kamu.';
     }
+    notifyListeners();
+  }
+
+  void _scheduleRefresh() {
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(const Duration(milliseconds: 400), refresh);
   }
 
   Future<void> initPreferences() async {
     _isDbLoading = true;
     notifyListeners();
     try {
-      await initDatabase();
       final prefs = await SharedPreferences.getInstance();
       _isRememberLogin = prefs.getBool('cc_remember_login') ?? false;
       _savedUsername = prefs.getString('cc_saved_username');
@@ -205,6 +248,8 @@ class FacilityRepository extends ChangeNotifier {
       if (prefs.containsKey('cc_saved_password')) {
         await prefs.remove('cc_saved_password');
       }
+      // Aplikasi selalu mulai dari halaman login; sesi tersimpan sebelumnya ditutup.
+      if (_db.hasSession) await _db.signOut();
     } catch (_) {
     } finally {
       _isDbLoading = false;
@@ -225,23 +270,36 @@ class FacilityRepository extends ChangeNotifier {
       return LoginStatus.lockedOut;
     }
 
-    if (_initFuture != null) {
-      await _initFuture!.timeout(
-        const Duration(milliseconds: 400),
-        onTimeout: () {},
-      );
-    }
+    // Tunggu logout sebelumnya selesai agar tidak menutup sesi yang baru.
+    await _dbQueue;
     final cleanUsername = username.trim().toLowerCase();
     final cleanPassword = password.trim();
 
-    final user = _users.cast<AppUser?>().firstWhere(
-      (u) =>
-          u?.username.toLowerCase() == cleanUsername ||
-          (u?.nim != null && u?.nim!.toLowerCase() == cleanUsername),
-      orElse: () => null,
-    );
+    String? userId;
+    try {
+      userId = await _db.signIn(cleanUsername, cleanPassword);
+    } catch (e) {
+      debugPrint('Supabase sign in error: $e');
+      _lastLoginStatus = LoginStatus.connectionError;
+      return LoginStatus.connectionError;
+    }
 
-    if (user == null || !PasswordSecurity.verify(cleanPassword, user.password)) {
+    AppUser? user;
+    if (userId != null) {
+      try {
+        await _loadSnapshot();
+        user = _users.where((u) => u.id == userId).firstOrNull;
+      } catch (e) {
+        debugPrint('Supabase load error: $e');
+        await _db.signOut().catchError((_) {});
+        _lastLoginStatus = LoginStatus.connectionError;
+        return LoginStatus.connectionError;
+      }
+      // Akun Auth tanpa profil TechnoCare tidak boleh masuk.
+      if (user == null) await _db.signOut().catchError((_) {});
+    }
+
+    if (user == null) {
       _failedLoginAttempts += 1;
       if (_failedLoginAttempts >= _maxLoginFailures) {
         _lockedUntil = DateTime.now().add(_lockoutDuration);
@@ -255,11 +313,8 @@ class FacilityRepository extends ChangeNotifier {
 
     _failedLoginAttempts = 0;
     _lockedUntil = null;
-
-    if (!PasswordSecurity.isHashed(user.password)) {
-      user.password = PasswordSecurity.hash(cleanPassword);
-      _enqueueDbWrite(() => _db.updateUserPassword(user.id, user.password));
-    }
+    _lastDbError = null;
+    _db.subscribe(_scheduleRefresh);
 
     _currentUser = user;
     _isRememberLogin = rememberLogin;
@@ -298,33 +353,48 @@ class FacilityRepository extends ChangeNotifier {
 
   void logout() {
     _currentUser = null;
+    _refreshDebounce?.cancel();
+    _lastDbError = null;
+    // Data di memori tidak tampil tanpa login, dan login berikutnya memuat ulang semuanya.
+    _enqueueDbWrite(() async {
+      await _db.unsubscribe();
+      await _db.signOut();
+    });
     notifyListeners();
   }
 
-  bool changePassword({
+  /// False jika password lama salah atau server tidak bisa dihubungi (lihat [lastDbError]).
+  Future<bool> changePassword({
     required String oldPassword,
     required String newPassword,
-  }) {
-    if (_currentUser == null) return false;
+  }) async {
+    final user = _currentUser;
+    if (user == null) return false;
     final cleanOld = oldPassword.trim();
     final cleanNew = newPassword.trim();
-    if (cleanNew.length < 4) return false;
-    if (!PasswordSecurity.verify(cleanOld, _currentUser!.password)) return false;
+    if (cleanNew.length < minPasswordLength) return false;
 
-    final userId = _currentUser!.id;
-    final hashed = PasswordSecurity.hash(cleanNew);
-    _currentUser!.password = hashed;
-    _enqueueDbWrite(() => _db.updateUserPassword(userId, hashed));
-    notifyListeners();
-    return true;
+    await _dbQueue;
+    try {
+      // Verifikasi password lama dengan login ulang ke akun yang sama.
+      final verifiedId = await _db.signIn(user.username, cleanOld);
+      if (verifiedId != user.id) return false;
+      await _db.changeOwnPassword(cleanNew);
+      return true;
+    } catch (e) {
+      debugPrint('Supabase change password error: $e');
+      _lastDbError = 'Password gagal diganti karena server tidak bisa dihubungi.';
+      notifyListeners();
+      return false;
+    }
   }
 
   // Manajemen mahasiswa oleh admin
-  bool addStudent({
+  Future<bool> addStudent({
     required String name,
     required String nim,
     required String prodi,
-  }) {
+  }) async {
     if (!_isAdmin) return false;
     final cleanNim = nim.trim();
     if (cleanNim.isEmpty) return false;
@@ -335,21 +405,52 @@ class FacilityRepository extends ChangeNotifier {
     );
     if (exists) return false;
 
-    // Password default adalah NIM sesuai instruksi (disimpan dalam bentuk hash)
-    final newStudent = AppUser(
-      id: _nextId('u'),
+    // Password awal adalah NIM
+    final id = await _createAccount(
       username: cleanNim,
-      password: PasswordSecurity.hash(cleanNim),
+      password: cleanNim,
+      role: UserRole.mahasiswa,
+      name: name.trim(),
+      prodi: prodi.trim(),
+    );
+    if (id == null) return false;
+
+    _users.add(AppUser(
+      id: id,
+      username: cleanNim,
       role: UserRole.mahasiswa,
       name: name.trim(),
       nim: cleanNim,
       prodi: prodi.trim(),
-    );
-
-    _users.add(newStudent);
-    _enqueueDbWrite(() => _db.insertUser(newStudent));
+    ));
     notifyListeners();
     return true;
+  }
+
+  Future<String?> _createAccount({
+    required String username,
+    required String password,
+    required UserRole role,
+    required String name,
+    String? prodi,
+  }) async {
+    await _dbQueue;
+    try {
+      return await _db.createAccount(
+        username: username,
+        password: password,
+        role: role,
+        name: name,
+        prodi: prodi,
+      );
+    } catch (e) {
+      debugPrint('Supabase create account error: $e');
+      _lastDbError = e is BackendException
+          ? e.message
+          : 'Akun gagal dibuat karena server tidak bisa dihubungi.';
+      notifyListeners();
+      return null;
+    }
   }
 
   bool updateStudent({
@@ -363,7 +464,7 @@ class FacilityRepository extends ChangeNotifier {
     if (student == null) return false;
 
     final cleanPass = newPassword?.trim();
-    if (cleanPass != null && cleanPass.isNotEmpty && cleanPass.length < 4) {
+    if (cleanPass != null && cleanPass.isNotEmpty && cleanPass.length < minPasswordLength) {
       return false;
     }
 
@@ -372,10 +473,10 @@ class FacilityRepository extends ChangeNotifier {
     final oldName = student.name;
     student.name = cleanName;
     student.prodi = prodi.trim();
+    _enqueueDbWrite(() => _db.updateProfile(student));
     if (cleanPass != null && cleanPass.isNotEmpty) {
-      student.password = PasswordSecurity.hash(cleanPass);
+      _enqueueDbWrite(() => _db.setAccountPassword(student.id, cleanPass));
     }
-    _enqueueDbWrite(() => _db.updateUser(student));
 
     if (student.nim != null && cleanName != oldName) {
       for (final report in _reports) {
@@ -390,12 +491,12 @@ class FacilityRepository extends ChangeNotifier {
     return true;
   }
 
-  bool addTechnician({
+  Future<bool> addTechnician({
     required String name,
     required String employeeId,
     String specialty = '',
     String? initialPassword,
-  }) {
+  }) async {
     if (!_isAdmin) return false;
     final cleanId = employeeId.trim();
     final cleanName = name.trim();
@@ -407,20 +508,26 @@ class FacilityRepository extends ChangeNotifier {
     );
     if (exists) return false;
 
-    final rawPass = (initialPassword != null && initialPassword.trim().length >= 4)
+    final rawPass = (initialPassword != null && initialPassword.trim().length >= minPasswordLength)
         ? initialPassword.trim()
         : cleanId;
-    final newTech = AppUser(
-      id: _nextId('u_tech'),
+    final cleanSpecialty = specialty.trim().isEmpty ? null : specialty.trim();
+    final id = await _createAccount(
       username: cleanId,
-      password: PasswordSecurity.hash(rawPass),
+      password: rawPass,
       role: UserRole.teknisi,
       name: cleanName,
-      prodi: specialty.trim().isEmpty ? null : specialty.trim(),
+      prodi: cleanSpecialty,
     );
+    if (id == null) return false;
 
-    _users.add(newTech);
-    _enqueueDbWrite(() => _db.insertUser(newTech));
+    _users.add(AppUser(
+      id: id,
+      username: cleanId,
+      role: UserRole.teknisi,
+      name: cleanName,
+      prodi: cleanSpecialty,
+    ));
     notifyListeners();
     return true;
   }
@@ -436,7 +543,7 @@ class FacilityRepository extends ChangeNotifier {
     if (tech == null) return false;
 
     final cleanPass = newPassword?.trim();
-    if (cleanPass != null && cleanPass.isNotEmpty && cleanPass.length < 4) {
+    if (cleanPass != null && cleanPass.isNotEmpty && cleanPass.length < minPasswordLength) {
       return false;
     }
 
@@ -446,10 +553,10 @@ class FacilityRepository extends ChangeNotifier {
     if (specialty != null) {
       tech.prodi = specialty.trim().isEmpty ? null : specialty.trim();
     }
+    _enqueueDbWrite(() => _db.updateProfile(tech));
     if (cleanPass != null && cleanPass.isNotEmpty) {
-      tech.password = PasswordSecurity.hash(cleanPass);
+      _enqueueDbWrite(() => _db.setAccountPassword(tech.id, cleanPass));
     }
-    _enqueueDbWrite(() => _db.updateUser(tech));
     notifyListeners();
     return true;
   }
@@ -462,10 +569,8 @@ class FacilityRepository extends ChangeNotifier {
     final target = _users.where((u) => u.id == id).firstOrNull;
     if (target == null) return false;
     final cleanPass = newPassword.trim();
-    if (cleanPass.length < 4) return false;
-    final hashed = PasswordSecurity.hash(cleanPass);
-    target.password = hashed;
-    _enqueueDbWrite(() => _db.updateUserPassword(id, hashed));
+    if (cleanPass.length < minPasswordLength) return false;
+    _enqueueDbWrite(() => _db.setAccountPassword(id, cleanPass));
     notifyListeners();
     return true;
   }
@@ -477,9 +582,7 @@ class FacilityRepository extends ChangeNotifier {
     final target = _users.where((u) => u.id == id).firstOrNull;
     if (target == null) return false;
     final defaultPass = target.nim ?? target.username;
-    final hashed = PasswordSecurity.hash(defaultPass);
-    target.password = hashed;
-    _enqueueDbWrite(() => _db.updateUserPassword(id, hashed));
+    _enqueueDbWrite(() => _db.setAccountPassword(id, defaultPass));
     notifyListeners();
     return true;
   }
@@ -491,7 +594,7 @@ class FacilityRepository extends ChangeNotifier {
     final target = _users.where((u) => u.id == id).firstOrNull;
     if (target == null || target.isAdmin || target.id == _currentUser?.id) return;
     _users.removeWhere((u) => u.id == id);
-    _enqueueDbWrite(() => _db.deleteUser(id));
+    _enqueueDbWrite(() => _db.deleteAccount(id));
     notifyListeners();
   }
 
@@ -626,21 +729,10 @@ class FacilityRepository extends ChangeNotifier {
   }
 
   // Pelaporan fasilitas
-  String _nextReportCode(int year) {
-    final prefix = 'LP-$year-';
-    var maxSeq = _reports.length;
-    for (final r in _reports) {
-      if (r.code.startsWith(prefix)) {
-        final parsed = int.tryParse(r.code.substring(prefix.length));
-        if (parsed != null && parsed > maxSeq) {
-          maxSeq = parsed;
-        }
-      }
-    }
-    return '$prefix${(maxSeq + 1).toString().padLeft(4, '0')}';
-  }
 
-  FacilityReport createReport({
+  /// Upload foto lalu simpan laporan. Melempar error jika server tidak bisa dihubungi,
+  /// supaya formulir tidak dikosongkan sebelum laporan benar-benar tersimpan.
+  Future<FacilityReport> createReport({
     required String categoryId,
     required String categoryName,
     required String building,
@@ -648,21 +740,24 @@ class FacilityRepository extends ChangeNotifier {
     required String title,
     required String description,
     List<String> photos = const [],
-  }) {
+  }) async {
     final user = _currentUser;
     if (user == null) {
       throw StateError('Pengguna harus login untuk membuat laporan.');
     }
 
     final now = DateTime.now();
-    final code = _nextReportCode(now.year);
-
     final reporterName = user.name;
     final reporterNim = user.nim ?? user.username;
 
-    final newReport = FacilityReport(
+    await _dbQueue;
+    final uploadedPhotos = await Future.wait(
+      photos.map((path) => _isLocalPhoto(path) ? _db.uploadPhoto(path) : Future.value(path)),
+    );
+
+    final newReport = await _db.insertReport(FacilityReport(
       id: _nextId('rep'),
-      code: code,
+      code: '',
       reporterName: reporterName,
       reporterNim: reporterNim,
       categoryId: categoryId,
@@ -671,21 +766,21 @@ class FacilityRepository extends ChangeNotifier {
       room: room,
       title: title,
       description: description,
-      status: ReportStatus.dilaporkan,
-      photos: List<String>.from(photos),
-      proofPhotos: <String>[],
+      photos: uploadedPhotos,
       createdAt: now,
       updatedAt: now,
-      timeline: [
-        ReportTimelineEntry(
-          status: ReportStatus.dilaporkan,
-          actor: '$reporterName ($reporterNim)',
-          role: 'Mahasiswa Pelapor',
-          note: 'Laporan kerusakan fasilitas berhasil dikirim ke unit sarpras.',
-          timestamp: now,
-        ),
-      ],
+      timeline: [],
+    ));
+    final code = newReport.code;
+
+    final firstEntry = ReportTimelineEntry(
+      status: ReportStatus.dilaporkan,
+      actor: '$reporterName ($reporterNim)',
+      role: 'Mahasiswa Pelapor',
+      note: 'Laporan kerusakan fasilitas berhasil dikirim ke unit sarpras.',
+      timestamp: now,
     );
+    newReport.timeline.add(firstEntry);
 
     final adminNotif = InAppNotification(
       id: _nextId('notif'),
@@ -699,19 +794,51 @@ class FacilityRepository extends ChangeNotifier {
 
     _reports.insert(0, newReport);
     _notifications.insert(0, adminNotif);
-
-    final initialTimeline = List<ReportTimelineEntry>.from(newReport.timeline);
     _enqueueDbWrite(
-      () => _db.insertReportWithTimelineAndNotification(
-        report: newReport,
-        timelineEntries: initialTimeline,
-        notification: adminNotif,
+      () => _db.appendReportEvents(
+        reportId: newReport.id,
+        timeline: [firstEntry],
+        notifications: [adminNotif],
       ),
     );
 
-    _emitRealtimeNotifications([adminNotif]);
     notifyListeners();
     return newReport;
+  }
+
+  /// Menyimpan perubahan alur laporan. Foto bukti lokal di-upload dulu, lalu
+  /// path lokalnya diganti URL Storage di laporan dan linimasa.
+  void _persistReportChange(
+    FacilityReport report, {
+    ReportTimelineEntry? entry,
+    List<InAppNotification> notifications = const [],
+  }) {
+    final asStaff = _isAdmin || _isTeknisi;
+    _enqueueDbWrite(() async {
+      var savedEntry = entry;
+      final localProof = entry?.proofPhotoUrl;
+      if (entry != null && localProof != null && _isLocalPhoto(localProof)) {
+        final url = await _db.uploadPhoto(localProof);
+        final photoIdx = report.proofPhotos.indexOf(localProof);
+        if (photoIdx != -1) report.proofPhotos[photoIdx] = url;
+        savedEntry = ReportTimelineEntry(
+          status: entry.status,
+          actor: entry.actor,
+          role: entry.role,
+          note: entry.note,
+          timestamp: entry.timestamp,
+          proofPhotoUrl: url,
+        );
+        final entryIdx = report.timeline.indexOf(entry);
+        if (entryIdx != -1) report.timeline[entryIdx] = savedEntry;
+      }
+      await _db.updateReport(report, asStaff: asStaff);
+      await _db.appendReportEvents(
+        reportId: report.id,
+        timeline: [?savedEntry],
+        notifications: notifications,
+      );
+    });
   }
 
   List<FacilityReport> findSimilarActiveReports({
@@ -760,12 +887,11 @@ class FacilityRepository extends ChangeNotifier {
 
     _notifications.insert(0, notif);
 
-    _enqueueDbWrite(
-      () => _db.updateReportAndAppendEvents(
-        report: report,
-        newNotifications: [notif],
-      ),
-    );
+    _enqueueDbWrite(() async {
+      if (await _db.supportReport(report.id)) {
+        await _db.appendReportEvents(reportId: report.id, notifications: [notif]);
+      }
+    });
 
     notifyListeners();
     return true;
@@ -828,15 +954,8 @@ class FacilityRepository extends ChangeNotifier {
       _notifications.insert(0, notif);
     }
 
-    _enqueueDbWrite(
-      () => _db.updateReportAndAppendEvents(
-        report: report,
-        newTimelineEntry: timelineEntry,
-        newNotifications: createdNotifs,
-      ),
-    );
+    _persistReportChange(report, entry: timelineEntry, notifications: createdNotifs);
 
-    _emitRealtimeNotifications(createdNotifs);
     notifyListeners();
     return true;
   }
@@ -943,15 +1062,8 @@ class FacilityRepository extends ChangeNotifier {
       _notifications.insert(0, notif);
     }
 
-    _enqueueDbWrite(
-      () => _db.updateReportAndAppendEvents(
-        report: report,
-        newTimelineEntry: timelineEntry,
-        newNotifications: createdNotifs,
-      ),
-    );
+    _persistReportChange(report, entry: timelineEntry, notifications: createdNotifs);
 
-    _emitRealtimeNotifications(createdNotifs);
     notifyListeners();
     return true;
   }
@@ -994,15 +1106,8 @@ class FacilityRepository extends ChangeNotifier {
     );
     _notifications.insert(0, notif);
 
-    _enqueueDbWrite(
-      () => _db.updateReportAndAppendEvents(
-        report: report,
-        newTimelineEntry: timelineEntry,
-        newNotifications: [notif],
-      ),
-    );
+    _persistReportChange(report, entry: timelineEntry, notifications: [notif]);
 
-    _emitRealtimeNotifications([notif]);
     notifyListeners();
     return true;
   }
@@ -1042,15 +1147,8 @@ class FacilityRepository extends ChangeNotifier {
     );
     _notifications.insert(0, notif);
 
-    _enqueueDbWrite(
-      () => _db.updateReportAndAppendEvents(
-        report: report,
-        newTimelineEntry: timelineEntry,
-        newNotifications: [notif],
-      ),
-    );
+    _persistReportChange(report, entry: timelineEntry, notifications: [notif]);
 
-    _emitRealtimeNotifications([notif]);
     notifyListeners();
     return true;
   }
@@ -1103,15 +1201,8 @@ class FacilityRepository extends ChangeNotifier {
       _notifications.insert(0, notif);
     }
 
-    _enqueueDbWrite(
-      () => _db.updateReportAndAppendEvents(
-        report: report,
-        newTimelineEntry: timelineEntry,
-        newNotifications: newNotifs,
-      ),
-    );
+    _persistReportChange(report, entry: timelineEntry, notifications: newNotifs);
 
-    _emitRealtimeNotifications(newNotifs);
     notifyListeners();
     return true;
   }
@@ -1132,12 +1223,7 @@ class FacilityRepository extends ChangeNotifier {
         timestamp: now,
       );
       report.timeline.add(timelineEntry);
-      _enqueueDbWrite(
-        () => _db.updateReportAndAppendEvents(
-          report: report,
-          newTimelineEntry: timelineEntry,
-        ),
-      );
+      _persistReportChange(report, entry: timelineEntry);
       notifyListeners();
       return true;
     }

@@ -2,8 +2,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 import '../theme/app_theme.dart';
 
 class PhotoSourceResult {
@@ -226,25 +224,6 @@ class PhotoPickerHelper {
     );
   }
 
-  static Future<String> _persistPickedFile(String sourcePath) async {
-    if (kIsWeb || sourcePath.isEmpty) return sourcePath;
-    try {
-      final srcFile = File(sourcePath);
-      if (!await srcFile.exists()) return sourcePath;
-      final baseDir = p.dirname(await getDatabasesPath());
-      final photosDir = Directory(p.join(baseDir, 'technocare_photos'));
-      if (!await photosDir.exists()) {
-        await photosDir.create(recursive: true);
-      }
-      final ext = p.extension(sourcePath).isEmpty ? '.jpg' : p.extension(sourcePath);
-      final fileName = 'img_${DateTime.now().microsecondsSinceEpoch}$ext';
-      final copied = await srcFile.copy(p.join(photosDir.path, fileName));
-      return copied.path;
-    } catch (_) {
-      return sourcePath;
-    }
-  }
-
   static Future<PhotoSourceResult?> _pick(
     BuildContext context,
     ImageSource source,
@@ -261,10 +240,8 @@ class PhotoPickerHelper {
             maxWidth: 1600,
           );
           if (xFiles.isNotEmpty) {
-            final paths = <String>[];
-            for (final f in xFiles) {
-              paths.add(await _persistPickedFile(f.path));
-            }
+            // Foto di-upload ke Supabase Storage saat laporan dikirim
+            final paths = [for (final f in xFiles) f.path];
             return PhotoSourceResult(
               path: paths.first,
               paths: paths,
@@ -283,10 +260,9 @@ class PhotoPickerHelper {
         maxWidth: 1600,
       );
       if (xFile != null) {
-        final savedPath = await _persistPickedFile(xFile.path);
         return PhotoSourceResult(
-          path: savedPath,
-          paths: [savedPath],
+          path: xFile.path,
+          paths: [xFile.path],
           sourceName: sourceName,
         );
       }
@@ -334,7 +310,7 @@ Widget buildAppImage(
         child: const Icon(Icons.image_outlined, color: AppTheme.primary),
       ),
     );
-  } else if (kIsWeb) {
+  } else if (kIsWeb || path.startsWith('http')) {
     imageWidget = Image.network(
       path,
       width: width,

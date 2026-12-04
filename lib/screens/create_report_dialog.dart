@@ -31,6 +31,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   final List<String> _attachedPhotos = [];
   bool _photoError = false;
+  bool _isSubmitting = false;
   static const int _maxPhotos = 5;
 
   @override
@@ -109,7 +110,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     _formKey.currentState?.reset();
   }
 
-  void _submitReport() {
+  Future<void> _submitReport() async {
     final effectiveCategory = _resolveSelectedCategory(widget.repository.categories);
     final effectiveBuilding = _resolveSelectedBuilding(widget.repository.buildings);
     final isFormValid = _formKey.currentState!.validate();
@@ -124,15 +125,33 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       // Simpan salinan list foto sebelum form dikosongkan
       final photosToSubmit = List<String>.from(_attachedPhotos);
 
-      final report = widget.repository.createReport(
-        categoryId: effectiveCategory.id,
-        categoryName: effectiveCategory.name,
-        building: effectiveBuilding,
-        room: _roomController.text.trim(),
-        title: _titleController.text.trim(),
-        description: _descController.text.trim(),
-        photos: photosToSubmit,
-      );
+      setState(() => _isSubmitting = true);
+      final FacilityReport report;
+      try {
+        report = await widget.repository.createReport(
+          categoryId: effectiveCategory.id,
+          categoryName: effectiveCategory.name,
+          building: effectiveBuilding,
+          room: _roomController.text.trim(),
+          title: _titleController.text.trim(),
+          description: _descController.text.trim(),
+          photos: photosToSubmit,
+        );
+      } catch (e) {
+        debugPrint('Create report error: $e');
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: AppTheme.urgentRed,
+            content: Text('Laporan belum terkirim. Periksa koneksi internet lalu kirim ulang.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
 
       // Kosongkan dan reset formulir seketika setelah laporan berhasil dibuat
       _resetForm();
@@ -656,9 +675,18 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     elevation: 2,
                     shadowColor: AppTheme.primary.withValues(alpha: 0.35),
                   ),
-                  icon: const Icon(Icons.send_rounded, size: 18),
-                  label: const Text('Kirim Laporan Kerusakan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  onPressed: _submitReport,
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.send_rounded, size: 18),
+                  label: Text(
+                    _isSubmitting ? 'Mengirim laporan...' : 'Kirim Laporan Kerusakan',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: _isSubmitting ? null : _submitReport,
                 ),
               ),
               const SizedBox(height: 20),

@@ -30,15 +30,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
-  void _handleChangePassword() {
+  Future<void> _handleChangePassword() async {
     if (_passwordFormKey.currentState!.validate()) {
       final oldPass = _oldPasswordController.text.trim();
       final newPass = _newPasswordController.text.trim();
 
-      final success = widget.repository.changePassword(
+      widget.repository.clearDbError();
+      final success = await widget.repository.changePassword(
         oldPassword: oldPass,
         newPassword: newPass,
       );
+      if (!mounted) return;
 
       if (success) {
         _oldPasswordController.clear();
@@ -53,10 +55,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             backgroundColor: AppTheme.urgentRed,
-            content: Text('Password lama yang kamu masukkan salah. Silakan coba lagi.'),
-            duration: Duration(seconds: 3),
+            content: Text(
+              widget.repository.lastDbError ??
+                  'Password lama yang kamu masukkan salah. Silakan coba lagi.',
+            ),
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -327,7 +332,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             obscureText: _obscureNew,
                             decoration: InputDecoration(
                               labelText: 'Password Baru',
-                              hintText: 'Minimal 4 karakter',
+                              hintText: 'Minimal 6 karakter',
                               suffixIcon: IconButton(
                                 tooltip: _obscureNew ? 'Tampilkan password' : 'Sembunyikan password',
                                 icon: Icon(_obscureNew ? Icons.visibility_off : Icons.visibility, size: 20),
@@ -338,8 +343,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               if (val == null || val.trim().isEmpty) {
                                 return 'Password baru wajib diisi';
                               }
-                              if (val.trim().length < 4) {
-                                return 'Password minimal 4 karakter';
+                              if (val.trim().length < 6) {
+                                return 'Password minimal 6 karakter';
                               }
                               return null;
                             },

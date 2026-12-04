@@ -1,9 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:techno_care/main.dart';
 import 'package:techno_care/models/facility_models.dart';
 import 'package:techno_care/screens/admin_students_screen.dart';
@@ -13,24 +11,16 @@ import 'package:techno_care/screens/login_screen.dart';
 import 'package:techno_care/screens/report_detail_screen.dart';
 import 'package:techno_care/screens/student_views.dart';
 import 'package:techno_care/screens/technician_views.dart';
-import 'package:techno_care/state/facility_repository.dart';
 import 'package:techno_care/widgets/campus_background.dart';
 import 'package:techno_care/widgets/photo_picker_sheet.dart';
 import 'package:techno_care/widgets/report_ticket_card.dart';
 import 'package:techno_care/widgets/splash_screen.dart';
 
+import 'support/fake_facility_database.dart';
+
 void main() {
-  late Directory testDbDir;
-
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfiNoIsolate;
-  });
-
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    testDbDir = await Directory.systemTemp.createTemp('techno_care_test_');
-    await databaseFactory.setDatabasesPath(testDbDir.path);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') return null;
@@ -40,16 +30,13 @@ void main() {
 
   tearDown(() async {
     PhotoPickerHelper.testPickedResult = null;
-    if (await testDbDir.exists()) {
-      await testDbDir.delete(recursive: true);
-    }
   });
 
   testWidgets('TechnoCare UM Auth & Role navigation smoke test', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2.0;
 
-    await tester.pumpWidget(const TechnoCareApp());
+    await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
     // 1. Verifikasi halaman awal adalah Halaman Login (bukan langsung dashboard)
@@ -309,7 +296,7 @@ void main() {
     tester.view.physicalSize = const Size(320 * 2, 568 * 2);
     tester.view.devicePixelRatio = 2.0;
 
-    await tester.pumpWidget(const TechnoCareApp());
+    await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
     // Login screen di 320px
@@ -351,7 +338,7 @@ void main() {
   });
 
   testWidgets('CreateReportScreen resets form upon successful submission', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('2411001', '2411001');
     await tester.pumpWidget(
       MaterialApp(
@@ -406,7 +393,7 @@ void main() {
   });
 
   testWidgets('Login screen uses NIM label and no NIM/Nama or NIM/Username', (WidgetTester tester) async {
-    await tester.pumpWidget(const TechnoCareApp());
+    await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
     // Pastikan label input adalah NIM dan bukan NIM / Username atau NIM/Nama
@@ -416,7 +403,7 @@ void main() {
   });
 
   testWidgets('Login screen shows non-enumerating error and rate limits repeated failures', (WidgetTester tester) async {
-    await tester.pumpWidget(const TechnoCareApp());
+    await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
     final nimInput = find.widgetWithText(TextFormField, 'NIM');
@@ -446,7 +433,7 @@ void main() {
   });
 
   testWidgets('Admin Master Data building & category add, edit, and delete test', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('112233', '123456');
     // Test direct repository operations
     expect(repo.buildings.length, 5);
@@ -489,17 +476,16 @@ void main() {
   });
 
   testWidgets('Admin can edit student account and change forgotten password', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final server = FakeServer();
+    final repo = fakeRepository(server);
     await repo.login('112233', '123456');
     final student = repo.students.firstWhere((s) => s.nim == '2411001');
-    expect(PasswordSecurity.isHashed(student.password), isTrue);
-    expect(PasswordSecurity.verify('2411001', student.password), isTrue);
 
-    // 1. Admin ganti password langsung (lupa password)
+    // 1. Admin ganti password langsung (lupa password), dikirim ke server Auth
     final changePassOk = repo.setStudentPassword(student.id, 'RahasiaBaru2026');
     expect(changePassOk, isTrue);
-    expect(PasswordSecurity.isHashed(student.password), isTrue);
-    expect(PasswordSecurity.verify('RahasiaBaru2026', student.password), isTrue);
+    await repo.flushDatabase();
+    expect(server.passwords['2411001'], 'RahasiaBaru2026');
 
     // Mahasiswa bisa login dengan password baru
     repo.logout();
@@ -519,12 +505,15 @@ void main() {
     expect(updateOk, isTrue);
     expect(student.name, 'Farid Noor Rahman, S.Kom.');
     expect(student.prodi, 'S1 Sistem Informasi');
-    expect(PasswordSecurity.verify('PasswordUpdate123', student.password), isTrue);
+    await repo.flushDatabase();
+    expect(server.passwords['2411001'], 'PasswordUpdate123');
+    expect(server.users.firstWhere((u) => u.id == student.id).name, 'Farid Noor Rahman, S.Kom.');
 
     // 3. Reset password ke default NIM
     final resetOk = repo.resetStudentPassword(student.id);
     expect(resetOk, isTrue);
-    expect(PasswordSecurity.verify('2411001', student.password), isTrue);
+    await repo.flushDatabase();
+    expect(server.passwords['2411001'], '2411001');
   });
 
   testWidgets('CampusBackground widget renders asset image and child content cleanly', (WidgetTester tester) async {
@@ -545,9 +534,9 @@ void main() {
   });
 
   testWidgets('StudentReportsListScreen expandable circular filter button and inline search test', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.loginDetailed('2411001', '2411001');
-    repo.createReport(
+    await repo.createReport(
       categoryId: 'cat_ac',
       categoryName: 'AC & Pendingin Ruangan',
       building: 'Gedung Chengho',
@@ -624,7 +613,7 @@ void main() {
   });
 
   testWidgets('StudentReportsListScreen does not have redundant FloatingActionButton Lapor Baru', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     repo.loginDetailed('2411001', '2411001');
 
     await tester.pumpWidget(
@@ -639,7 +628,7 @@ void main() {
   });
 
   testWidgets('Login screen uses TextInputType.number for NIM field', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await tester.pumpWidget(
       MaterialApp(
         home: LoginScreen(repository: repo),
@@ -655,7 +644,7 @@ void main() {
   });
 
   testWidgets('StudentReportsListScreen supports pull to refresh via RefreshIndicator', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     repo.loginDetailed('2411001', '2411001');
 
     await tester.pumpWidget(
@@ -669,9 +658,9 @@ void main() {
   });
 
   testWidgets('Rating and feedback on completed reports work correctly', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.loginDetailed('2411001', '2411001');
-    final createdReport = repo.createReport(
+    final createdReport = await repo.createReport(
       categoryId: 'cat_ac',
       categoryName: 'AC & Pendingin Ruangan',
       building: 'Gedung Putih',
@@ -716,11 +705,14 @@ void main() {
   });
 
   testWidgets('Repository starts clean with 2411001, 112233, and 445566 accounts and no dummy reports', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
+    // Sebelum login tidak ada data apa pun di memori (semua dari server setelah login)
     expect(repo.reports, isEmpty);
     expect(repo.notifications, isEmpty);
-    expect(repo.allUsers.length, 3);
+    expect(repo.allUsers, isEmpty);
     expect(await repo.login('2411001', '2411001'), isTrue);
+    expect(repo.allUsers.length, 3);
+    expect(repo.reports, isEmpty);
     repo.logout();
     expect(await repo.login('112233', '123456'), isTrue);
     repo.logout();
@@ -732,7 +724,8 @@ void main() {
   });
 
   testWidgets('CreateReportScreen StyledDropdownFormField opens and updates building selection cleanly', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
+    await repo.login('2411001', '2411001');
     await tester.pumpWidget(
       MaterialApp(
         home: CreateReportScreen(repository: repo),
@@ -760,7 +753,7 @@ void main() {
   });
 
   testWidgets('AdminStudentsScreen add student form hides kelas and lists all 12 S1 prodi', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('112233', '123456');
     await tester.pumpWidget(
       MaterialApp(
@@ -805,9 +798,9 @@ void main() {
     tester.view.physicalSize = const Size(320 * 2, 640 * 2);
     tester.view.devicePixelRatio = 2.0;
 
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('2411001', '2411001');
-    final r1 = repo.createReport(
+    final r1 = await repo.createReport(
       categoryId: 'cat_ac',
       categoryName: 'AC & Pendingin Ruangan',
       building: 'Gedung Putih',
@@ -815,7 +808,7 @@ void main() {
       title: 'AC bocor',
       description: 'Menetes di ruang kelas.',
     );
-    final r2 = repo.createReport(
+    final r2 = await repo.createReport(
       categoryId: 'cat_net',
       categoryName: 'Jaringan Wi-Fi & Internet',
       building: 'Gedung Teknik',
@@ -900,9 +893,9 @@ void main() {
   });
 
   testWidgets('AdminDashboardScreen uses expandable circular filter bar matching student role', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('2411001', '2411001');
-    repo.createReport(
+    await repo.createReport(
       categoryId: 'cat_ac',
       categoryName: 'AC & Pendingin Ruangan',
       building: 'Gedung Putih',
@@ -946,9 +939,9 @@ void main() {
   });
 
   testWidgets('Regression B & C: AdminStudents menu has zero overflow, proofPhotos not duplicated, closed tickets locked, and StudentHome ignores rejected', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('112233', '123456');
-    repo.addStudent(name: 'Budi', nim: '2411002', prodi: 'S1 Informatika');
+    await repo.addStudent(name: 'Budi', nim: '2411002', prodi: 'S1 Informatika');
     // deleteStudent tidak boleh menghapus admin, updateCategory tolak duplikat
     repo.deleteStudent('u_admin');
     expect(repo.allUsers.any((u) => u.id == 'u_admin'), isTrue);
@@ -956,7 +949,7 @@ void main() {
     repo.logout();
 
     await repo.login('2411001', '2411001');
-    final r1 = repo.createReport(
+    final r1 = await repo.createReport(
       categoryId: 'cat_ac',
       categoryName: 'AC & Pendingin Ruangan',
       building: 'Gedung Putih',
@@ -964,7 +957,7 @@ void main() {
       title: 'AC Mati',
       description: 'Rusak.',
     );
-    final rRejected = repo.createReport(
+    final rRejected = await repo.createReport(
       categoryId: 'cat_net',
       categoryName: 'Jaringan Wi-Fi & Internet',
       building: 'Gedung FEB',
@@ -1085,7 +1078,7 @@ void main() {
     expect(find.text('Laporan Tidak Ditemukan'), findsOneWidget);
   });
 
-  testWidgets('Security & OS Notification: RBAC/IDOR enforced, CSV sanitized, and OS notifications dispatched outside app', (WidgetTester tester) async {
+  testWidgets('Security & OS Notification: RBAC/IDOR enforced, CSV sanitized, and OS notifications dispatched on the recipient device', (WidgetTester tester) async {
     String? copiedCsv;
     final List<Map<String, dynamic>> osNotifs = [];
     const osNotifChannel = MethodChannel('techno_care/notifications');
@@ -1109,10 +1102,15 @@ void main() {
           .setMockMethodCallHandler(osNotifChannel, null);
     });
 
-    final repo = FacilityRepository();
+    final server = FakeServer()..realtime = true;
+    final repo = fakeRepository(server);
     await repo.login('112233', '123456');
-    expect(repo.addStudent(name: 'Budi', nim: '2411002', prodi: 'S1 Informatika'), isTrue);
+    expect(await repo.addStudent(name: 'Budi', nim: '2411002', prodi: 'S1 Informatika'), isTrue);
     repo.logout();
+
+    // HP kedua: admin tetap login dan menerima perubahan lewat Realtime
+    final adminDevice = fakeRepository(server);
+    await adminDevice.login('112233', '123456');
 
     // 1. Ingat login tidak menyimpan password plaintext di SharedPreferences
     await repo.login('2411001', '2411001', rememberLogin: true);
@@ -1120,8 +1118,8 @@ void main() {
     expect(prefs.getString('cc_saved_username'), '2411001');
     expect(prefs.getString('cc_saved_password'), isNull);
 
-    // 2. Mahasiswa A buat laporan berisi payload formula CSV -> memicu notif OS ke Admin
-    final report = repo.createReport(
+    // 2. Mahasiswa A buat laporan berisi payload formula CSV -> notif OS muncul di HP admin, bukan di HP pelapor
+    final report = await repo.createReport(
       categoryId: 'cat_ac',
       categoryName: 'AC & Pendingin Ruangan',
       building: 'Gedung Putih',
@@ -1129,10 +1127,15 @@ void main() {
       title: '=HYPERLINK("http://evil.test","Klik")',
       description: 'AC mati.',
     );
+    await repo.flushDatabase();
+    await tester.pump(const Duration(milliseconds: 500));
+    await adminDevice.flushDatabase();
     await tester.pump();
+    expect(adminDevice.reports.map((r) => r.id), contains(report.id));
     expect(osNotifs.length, 1);
     expect(osNotifs.last['title'], 'Laporan Baru ${report.code}');
     expect(osNotifs.last['recipientScope'], 'admin');
+    await adminDevice.closeDatabase();
 
     // RBAC: Mahasiswa A tidak boleh menjalankan operasi Admin
     expect(repo.addBuilding('Gedung Ilegal'), isFalse);
@@ -1186,15 +1189,10 @@ void main() {
       ),
       isTrue,
     );
-    await tester.pump();
-    expect(
-      osNotifs.any(
-        (n) =>
-            n['title'] == 'Status ${report.code}: Diperbaiki' &&
-            n['recipientScope'] == 'nim:2411001',
-      ),
-      isTrue,
-    );
+    await repo.flushDatabase();
+    await tester.pump(const Duration(milliseconds: 500));
+    // Notif untuk mahasiswa tidak dimunculkan di HP teknisi
+    expect(osNotifs.where((n) => n['recipientScope'] == 'nim:2411001'), isEmpty);
     repo.logout();
 
     // 4. Mahasiswa B (bukan pelapor) TIDAK melihat notif & TIDAK bisa menutup tiket Mahasiswa A
@@ -1328,7 +1326,7 @@ void main() {
   });
 
   testWidgets('CreateReportScreen requires photo and preserves entered fields on invalid submit', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('2411001', '2411001');
     PhotoPickerHelper.testPickedResult = (sourceName) async => PhotoSourceResult(
           path: 'assets/images/sample_report.jpg',
@@ -1373,9 +1371,9 @@ void main() {
   });
 
   testWidgets('Admin status modal requires all fields (no photo for Diproses, photo required for Diperbaiki/Selesai/Ditolak)', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('2411001', '2411001');
-    final r1 = repo.createReport(
+    final r1 = await repo.createReport(
       categoryId: 'cat_elec',
       categoryName: 'Kelistrikan & Lampu',
       building: 'Gedung Putih',
@@ -1384,7 +1382,7 @@ void main() {
       description: 'Terbakar ringan.',
       photos: ['assets/images/sample_report.jpg'],
     );
-    final r2 = repo.createReport(
+    final r2 = await repo.createReport(
       categoryId: 'cat_furn',
       categoryName: 'Furnitur, Kursi & Meja',
       building: 'Gedung FEB',
@@ -1536,9 +1534,9 @@ void main() {
   });
 
   testWidgets('Stage 4/4 student confirmation gates true completion and supports reopen', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('2411001', '2411001');
-    final report = repo.createReport(
+    final report = await repo.createReport(
       categoryId: 'cat_ac',
       categoryName: 'AC & Pendingin Ruangan',
       building: 'Gedung Putih',
@@ -1708,7 +1706,7 @@ void main() {
   });
 
   testWidgets('Teknisi default account 445566/123456 logs in to 3-tab portal (Laporan, Statistik, Akun)', (WidgetTester tester) async {
-    await tester.pumpWidget(const TechnoCareApp());
+    await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextFormField, 'NIM'), '445566');
@@ -1735,7 +1733,7 @@ void main() {
   });
 
   testWidgets('Admin Akun tab combines Mahasiswa and Teknisi management with segmented switcher', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('112233', '123456');
 
     await tester.pumpWidget(MaterialApp(home: MainPortalScreen(repository: repo)));
@@ -1769,9 +1767,9 @@ void main() {
   });
 
   testWidgets('Three-role workflow: Admin forwards 2/4 without technician name, Teknisi claims with mandatory name and advances directly to 4/4', (WidgetTester tester) async {
-    final repo = FacilityRepository();
+    final repo = fakeRepository();
     await repo.login('2411001', '2411001');
-    final report = repo.createReport(
+    final report = await repo.createReport(
       categoryId: 'cat_elec',
       categoryName: 'Kelistrikan & Lampu',
       building: 'Gedung Putih',

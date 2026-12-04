@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Konfigurasi Supabase lokal (berisi URL dan key project)
+supabase.config.json
+supabase/.temp/
+supabase/.branches/
