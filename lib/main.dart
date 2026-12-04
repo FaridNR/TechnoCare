@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models/facility_models.dart';
 import 'screens/admin_students_screen.dart';
 import 'screens/admin_views.dart';
@@ -12,13 +13,28 @@ import 'state/facility_repository.dart';
 import 'theme/app_theme.dart';
 import 'widgets/splash_screen.dart';
 
-void main() {
+// Diisi lewat: flutter run --dart-define-from-file=supabase.config.json
+const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const _supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (_supabaseUrl.isEmpty || _supabaseKey.isEmpty) {
+    throw StateError(
+      'SUPABASE_URL dan SUPABASE_PUBLISHABLE_KEY belum diisi. '
+      'Salin supabase.config.example.json ke supabase.config.json, isi nilainya, '
+      'lalu jalankan: flutter run --dart-define-from-file=supabase.config.json',
+    );
+  }
+  await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey);
   runApp(const TechnoCareApp());
 }
 
 class TechnoCareApp extends StatelessWidget {
-  const TechnoCareApp({super.key});
+  /// Untuk test: repository dengan backend palsu. Kosong berarti pakai Supabase.
+  final FacilityRepository? repository;
+
+  const TechnoCareApp({super.key, this.repository});
 
   @override
   Widget build(BuildContext context) {
@@ -26,20 +42,22 @@ class TechnoCareApp extends StatelessWidget {
       title: 'Monitoring Fasilitas Kampus UM',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const MainAuthGate(),
+      home: MainAuthGate(repository: repository),
     );
   }
 }
 
 class MainAuthGate extends StatefulWidget {
-  const MainAuthGate({super.key});
+  final FacilityRepository? repository;
+
+  const MainAuthGate({super.key, this.repository});
 
   @override
   State<MainAuthGate> createState() => _MainAuthGateState();
 }
 
 class _MainAuthGateState extends State<MainAuthGate> {
-  final FacilityRepository _repository = FacilityRepository();
+  late final FacilityRepository _repository = widget.repository ?? FacilityRepository();
 
   @override
   void initState() {

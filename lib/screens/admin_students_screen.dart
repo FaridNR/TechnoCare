@@ -32,6 +32,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     final prodiController = TextEditingController(text: existingStudent?.prodi ?? 'S1 Informatika');
     final passwordController = TextEditingController();
     bool obscurePassword = true;
+    bool isSaving = false;
 
     final formKey = GlobalKey<FormState>();
 
@@ -102,6 +103,9 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           if (val == null || val.trim().isEmpty) {
                             return 'NIM wajib diisi';
                           }
+                          if (!isEdit && val.trim().length < 6) {
+                            return 'NIM minimal 6 digit karena dipakai sebagai password awal';
+                          }
                           if (!isEdit && widget.repository.students.any((s) => s.nim == val.trim())) {
                             return 'NIM ini sudah terdaftar';
                           }
@@ -145,7 +149,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           obscureText: obscurePassword,
                           decoration: InputDecoration(
                             labelText: 'Password Baru (Opsional)',
-                            hintText: 'Minimal 4 karakter jika diisi',
+                            hintText: 'Minimal 6 karakter jika diisi',
                             prefixIcon: const Icon(Icons.lock_reset_rounded, size: 20),
                             suffixIcon: IconButton(
                               tooltip: obscurePassword ? 'Tampilkan password' : 'Sembunyikan password',
@@ -154,8 +158,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             ),
                           ),
                           validator: (val) {
-                            if (val != null && val.trim().isNotEmpty && val.trim().length < 4) {
-                              return 'Password baru minimal 4 karakter';
+                            if (val != null && val.trim().isNotEmpty && val.trim().length < 6) {
+                              return 'Password baru minimal 6 karakter';
                             }
                             return null;
                           },
@@ -195,7 +199,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryDark),
-                  onPressed: () {
+                  onPressed: isSaving ? null : () async {
                     if (formKey.currentState!.validate()) {
                       if (isEdit) {
                         final newPass = passwordController.text.trim();
@@ -214,19 +218,23 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           ),
                         );
                       } else {
-                        final success = widget.repository.addStudent(
+                        setDialogState(() => isSaving = true);
+                        final success = await widget.repository.addStudent(
                           name: nameController.text.trim(),
                           nim: nimController.text.trim(),
                           prodi: selectedProdi,
                         );
-                        if (success) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Mahasiswa ${nameController.text} berhasil ditambahkan!'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
+                        if (!context.mounted || !dialogCtx.mounted) return;
+                        setDialogState(() => isSaving = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(success
+                                ? 'Mahasiswa ${nameController.text} berhasil ditambahkan!'
+                                : widget.repository.lastDbError ?? 'Mahasiswa gagal ditambahkan.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        if (!success) return;
                       }
                       if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
                     }
@@ -247,6 +255,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     final idController = TextEditingController(text: existingTech?.username ?? '');
     final passwordController = TextEditingController();
     bool obscurePassword = true;
+    bool isSaving = false;
     final formKey = GlobalKey<FormState>();
 
     showDialog(
@@ -295,6 +304,9 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             return 'ID Teknisi wajib diisi';
                           }
                           final trimmed = val.trim();
+                          if (!isEdit && trimmed.length < 6) {
+                            return 'ID minimal 6 digit karena dipakai sebagai password awal';
+                          }
                           if (!isEdit &&
                               widget.repository.allUsers.any(
                                 (u) =>
@@ -319,7 +331,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           obscureText: obscurePassword,
                           decoration: InputDecoration(
                             labelText: 'Password Baru',
-                            hintText: 'Minimal 4 karakter jika diisi',
+                            hintText: 'Minimal 6 karakter jika diisi',
                             prefixIcon: const Icon(Icons.lock_reset_rounded, size: 20),
                             suffixIcon: IconButton(
                               tooltip: obscurePassword ? 'Tampilkan password' : 'Sembunyikan password',
@@ -328,8 +340,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             ),
                           ),
                           validator: (val) {
-                            if (val != null && val.trim().isNotEmpty && val.trim().length < 4) {
-                              return 'Password baru minimal 4 karakter';
+                            if (val != null && val.trim().isNotEmpty && val.trim().length < 6) {
+                              return 'Password baru minimal 6 karakter';
                             }
                             return null;
                           },
@@ -368,7 +380,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryDark),
-                  onPressed: () {
+                  onPressed: isSaving ? null : () async {
                     if (formKey.currentState!.validate()) {
                       if (isEdit) {
                         final newPass = passwordController.text.trim();
@@ -386,18 +398,22 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           ),
                         );
                       } else {
-                        final success = widget.repository.addTechnician(
+                        setDialogState(() => isSaving = true);
+                        final success = await widget.repository.addTechnician(
                           name: nameController.text.trim(),
                           employeeId: idController.text.trim(),
                         );
-                        if (success) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Teknisi ${nameController.text} berhasil ditambahkan!'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
+                        if (!context.mounted || !dialogCtx.mounted) return;
+                        setDialogState(() => isSaving = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(success
+                                ? 'Teknisi ${nameController.text} berhasil ditambahkan!'
+                                : widget.repository.lastDbError ?? 'Teknisi gagal ditambahkan.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        if (!success) return;
                       }
                       if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
                     }
@@ -466,8 +482,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                       if (val == null || val.trim().isEmpty) {
                         return 'Password baru wajib diisi';
                       }
-                      if (val.trim().length < 4) {
-                        return 'Password minimal 4 karakter';
+                      if (val.trim().length < 6) {
+                        return 'Password minimal 6 karakter';
                       }
                       return null;
                     },

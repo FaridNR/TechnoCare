@@ -814,10 +814,7 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                 Expanded(
                   child: RefreshIndicator(
                     color: AppTheme.primary,
-                    onRefresh: () async {
-                      await Future.delayed(const Duration(milliseconds: 600));
-                      if (mounted) setState(() {});
-                    },
+                    onRefresh: widget.repository.refresh,
                     child: displayedReports.isEmpty
                         ? ListView(
                             physics: const AlwaysScrollableScrollPhysics(

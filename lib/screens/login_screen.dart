@@ -65,9 +65,13 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (status != LoginStatus.success && mounted) {
-        final message = status == LoginStatus.lockedOut
-            ? 'Terlalu banyak percobaan gagal. Coba lagi dalam ${widget.repository.remainingLockoutSeconds} detik.'
-            : 'NIM atau password salah. Periksa kembali data login kamu.';
+        final message = switch (status) {
+          LoginStatus.lockedOut =>
+            'Terlalu banyak percobaan gagal. Coba lagi dalam ${widget.repository.remainingLockoutSeconds} detik.',
+          LoginStatus.connectionError =>
+            'Server TechnoCare tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.',
+          _ => 'NIM atau password salah. Periksa kembali data login kamu.',
+        };
 
         ScaffoldMessenger.of(context).removeCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
