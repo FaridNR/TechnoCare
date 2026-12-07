@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
@@ -22,8 +24,8 @@ bool isCampusStudentEmail(String email) {
   return atIndex > 0 && clean.endsWith('@$studentEmailDomain') && !clean.contains(' ');
 }
 
-/// Batas minimal password bawaan Supabase Auth.
-const int minPasswordLength = 6;
+/// Batas minimal panjang password TechnoCare (standar keamanan OWASP/NIST).
+const int minPasswordLength = 8;
 
 const String _photoBucket = 'report-photos';
 
@@ -150,12 +152,21 @@ class FacilityDatabase {
         final code = details['error']?.toString();
         final message = details['message']?.toString() ?? 'Email/NIM atau password salah.';
         if (code == 'invalid_credentials') return null;
+        if (code == 'rate_limited' || e.status == 429) {
+          throw AuthFailureException(LoginStatus.lockedOut, message);
+        }
         if (code == 'invalid_domain') {
           throw AuthFailureException(LoginStatus.invalidDomain, message);
         }
         if (code == 'email_not_confirmed') {
           throw AuthFailureException(LoginStatus.emailNotConfirmed, message);
         }
+      }
+      if (e.status == 429) {
+        throw const AuthFailureException(
+          LoginStatus.lockedOut,
+          'Terlalu banyak percobaan gagal. Coba lagi beberapa saat lagi.',
+        );
       }
       rethrow;
     }
@@ -265,6 +276,33 @@ class FacilityDatabase {
     }
   }
 
+  /// Memverifikasi kode OTP pemulihan password langsung di dalam aplikasi
+  /// (alternatif aman tanpa bergantung pada custom URL scheme deep link).
+  Future<void> verifyPasswordRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      throw const BackendException(
+        'Reset password hanya tersedia untuk email mahasiswa @$studentEmailDomain.',
+      );
+    }
+    try {
+      await _client.auth.verifyOTP(
+        type: OtpType.recovery,
+        email: cleanEmail,
+        token: token.trim(),
+      );
+    } on AuthApiException catch (e) {
+      final msg = e.message.toLowerCase();
+      if (msg.contains('expired') || msg.contains('invalid') || e.statusCode == '403' || e.statusCode == '400') {
+        throw const BackendException('Kode OTP reset salah atau sudah kedaluwarsa. Minta kode baru lewat email kampusmu.');
+      }
+      throw BackendException(e.message);
+    }
+  }
+
   /// Memantau event pemulihan password saat pengguna membuka link reset dari email.
   StreamSubscription<AuthState>? listenPasswordRecovery(VoidCallback onRecovery) {
     return _client.auth.onAuthStateChange.listen((data) {
@@ -315,7 +353,7 @@ class FacilityDatabase {
     try {
       await _client.functions.invoke(
         'delete-account',
-        body: {'password': password.trim()},
+        body: {'password': password},
       );
     } on FunctionException catch (e) {
       final details = e.details;
@@ -444,14 +482,68 @@ class FacilityDatabase {
 
   // Laporan, linimasa, dan notifikasi
 
+  /// Menghapus segmen metadata EXIF/GPS/XMP (APP1), IPTC (APP13), dan komentar (COM)
+  /// dari file JPEG sebelum diunggah agar lokasi GPS dan info perangkat tidak bocor.
+  static Uint8List stripJpegExifMetadata(Uint8List bytes) {
+    if (bytes.length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) {
+      return bytes;
+    }
+    final out = BytesBuilder(copy: false);
+    out.addByte(0xFF);
+    out.addByte(0xD8);
+    var i = 2;
+    while (i + 1 < bytes.length) {
+      if (bytes[i] != 0xFF) return bytes;
+      while (i < bytes.length && bytes[i] == 0xFF) {
+        i++;
+      }
+      if (i >= bytes.length) break;
+      final marker = bytes[i++];
+      if (marker == 0xDA || marker == 0xD9) {
+        out.addByte(0xFF);
+        out.addByte(marker);
+        if (i < bytes.length) out.add(bytes.sublist(i));
+        return out.toBytes();
+      }
+      if ((marker >= 0xD0 && marker <= 0xD7) || marker == 0x01) {
+        out.addByte(0xFF);
+        out.addByte(marker);
+        continue;
+      }
+      if (i + 1 >= bytes.length) return bytes;
+      final segLen = (bytes[i] << 8) | bytes[i + 1];
+      if (segLen < 2 || i + segLen > bytes.length) return bytes;
+
+      final isMetadata = marker == 0xE1 || marker == 0xED || marker == 0xFE;
+      if (!isMetadata) {
+        out.addByte(0xFF);
+        out.addByte(marker);
+        out.add(bytes.sublist(i, i + segLen));
+      }
+      i += segLen;
+    }
+    return out.toBytes();
+  }
+
+  /// Membuat nama file foto acak 128-bit menggunakan CSPRNG agar URL Storage tidak mudah ditebak.
+  static String generateRandomPhotoFilename(String ext, {Random? random}) {
+    final rng = random ?? Random.secure();
+    final buf = StringBuffer();
+    for (var i = 0; i < 16; i++) {
+      buf.write(rng.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    return '$buf.$ext';
+  }
+
   /// Upload foto dari path lokal (atau blob URL di web) dan kembalikan URL publiknya.
   Future<String> uploadPhoto(String localPath) async {
-    final bytes = await XFile(localPath).readAsBytes();
+    final rawBytes = await XFile(localPath).readAsBytes();
     final dot = localPath.lastIndexOf('.');
     final rawExt = dot == -1 ? '' : localPath.substring(dot + 1).toLowerCase();
     final ext = const {'png', 'webp', 'heic'}.contains(rawExt) ? rawExt : 'jpg';
+    final bytes = ext == 'jpg' ? stripJpegExifMetadata(rawBytes) : rawBytes;
     final contentType = ext == 'jpg' ? 'image/jpeg' : 'image/$ext';
-    final objectPath = '${_client.auth.currentUser!.id}/${DateTime.now().microsecondsSinceEpoch}.$ext';
+    final objectPath = '${_client.auth.currentUser!.id}/${generateRandomPhotoFilename(ext)}';
 
     final bucket = _client.storage.from(_photoBucket);
     await bucket.uploadBinary(objectPath, bytes, fileOptions: FileOptions(contentType: contentType));
@@ -498,6 +590,9 @@ class FacilityDatabase {
         },
       }).eq('id', r.id);
 
+  /// Menyimpan entri linimasa ke server. Notifikasi dibuat otomatis oleh trigger
+  /// database (reports_notify_insert, report_timeline_notify_insert, support_report)
+  /// sehingga parameter [notifications] hanya dipakai oleh backend tiruan di test.
   Future<void> appendReportEvents({
     required String reportId,
     List<ReportTimelineEntry> timeline = const [],
@@ -514,21 +609,6 @@ class FacilityDatabase {
             'note': e.note,
             'created_at': e.timestamp.toUtc().toIso8601String(),
             'proof_photo_url': e.proofPhotoUrl,
-          },
-      ]);
-    }
-    if (notifications.isNotEmpty) {
-      await _client.from('notifications').insert([
-        for (final n in notifications)
-          {
-            'id': n.id,
-            'report_code': n.reportCode,
-            'title': n.title,
-            'message': n.message,
-            'created_at': n.timestamp.toUtc().toIso8601String(),
-            'recipient_scope': n.recipientScope,
-            'is_read': n.isRead,
-            'is_popup_shown': n.isPopupShown,
           },
       ]);
     }

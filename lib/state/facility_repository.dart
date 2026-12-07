@@ -18,7 +18,7 @@ class FacilityRepository extends ChangeNotifier {
   final List<String> _buildings = [];
   final List<FacilityCategory> _categories = [];
 
-  final Random _random = Random();
+  final Random _random = Random.secure();
   Future<void> _dbQueue = Future<void>.value();
   Timer? _refreshDebounce;
   StreamSubscription<dynamic>? _authSub;
@@ -474,6 +474,33 @@ class FacilityRepository extends ChangeNotifier {
     }
   }
 
+  /// Verifikasi kode OTP pemulihan password langsung di dalam aplikasi (tanpa deep link).
+  Future<String?> verifyPasswordRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      return 'Masukkan email resmi kampus @$studentEmailDomain.';
+    }
+    final cleanToken = token.trim();
+    if (cleanToken.length < 6) {
+      return 'Masukkan kode OTP 6 digit dari email kampusmu.';
+    }
+    await _dbQueue;
+    try {
+      await _db.verifyPasswordRecoveryOtp(email: cleanEmail, token: cleanToken);
+      _isPasswordRecoveryPending = true;
+      notifyListeners();
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase recovery OTP verify error: $e');
+      return 'Server TechnoCare tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
   /// Simpan password baru setelah pengguna membuka tautan pemulihan dari email.
   Future<String?> completePasswordRecovery(String newPassword) async {
     final cleanNew = newPassword.trim();
@@ -539,13 +566,13 @@ class FacilityRepository extends ChangeNotifier {
     if (user == null) return false;
     final cleanOld = oldPassword.trim();
     final cleanNew = newPassword.trim();
-    if (cleanNew.length < minPasswordLength) {
-      _lastDbError = 'Password baru minimal $minPasswordLength karakter.';
+    if (cleanNew == cleanOld) {
+      _lastDbError = 'Password baru harus berbeda dari password saat ini.';
       notifyListeners();
       return false;
     }
-    if (cleanNew == cleanOld) {
-      _lastDbError = 'Password baru harus berbeda dari password saat ini.';
+    if (cleanNew.length < minPasswordLength) {
+      _lastDbError = 'Password baru minimal $minPasswordLength karakter.';
       notifyListeners();
       return false;
     }

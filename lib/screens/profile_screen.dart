@@ -289,69 +289,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
         return Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            elevation: 0,
-            scrolledUnderElevation: 1,
-            backgroundColor: AppTheme.surface,
-            title: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
-                  ),
-                  child: Icon(
-                    user.isMahasiswa
-                        ? Icons.person_rounded
-                        : (user.isTeknisi
-                            ? Icons.engineering_rounded
-                            : Icons.admin_panel_settings_rounded),
-                    color: AppTheme.primaryDark,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Profil Pengguna',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        user.isMahasiswa
-                            ? 'Akun Mahasiswa UM'
-                            : (user.isTeknisi
-                                ? 'Tim Teknisi Sarpras UM'
-                                : 'Pengelola Sarpras UM'),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textSecondary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.logout_rounded, color: AppTheme.urgentRed),
-                tooltip: 'Logout',
-                onPressed: _confirmLogout,
-              ),
-            ],
-          ),
           body: CampusBackground(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -1059,11 +996,11 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                     validator: (val) {
                       final text = val?.trim() ?? '';
                       if (text.isEmpty) return 'Password baru wajib diisi';
-                      if (text.length < minPasswordLength) {
-                        return 'Password minimal $minPasswordLength karakter';
-                      }
                       if (text == _oldController.text.trim()) {
                         return 'Password baru harus berbeda dari password saat ini';
+                      }
+                      if (text.length < minPasswordLength) {
+                        return 'Password minimal $minPasswordLength karakter';
                       }
                       return null;
                     },

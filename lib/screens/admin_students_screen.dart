@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../data/facility_database.dart';
 import '../models/facility_models.dart';
 import '../state/facility_repository.dart';
 import '../theme/app_theme.dart';
@@ -111,7 +112,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           obscureText: obscurePassword,
                           decoration: InputDecoration(
                             labelText: 'Password Baru',
-                            hintText: 'Minimal 6 karakter jika diisi',
+                            hintText: 'Minimal $minPasswordLength karakter jika diisi',
                             prefixIcon: const Icon(Icons.lock_reset_rounded, size: 20),
                             suffixIcon: IconButton(
                               tooltip: obscurePassword ? 'Tampilkan password' : 'Sembunyikan password',
@@ -120,8 +121,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             ),
                           ),
                           validator: (val) {
-                            if (val != null && val.trim().isNotEmpty && val.trim().length < 6) {
-                              return 'Password baru minimal 6 karakter';
+                            if (val != null && val.trim().isNotEmpty && val.trim().length < minPasswordLength) {
+                              return 'Password baru minimal $minPasswordLength karakter';
                             }
                             return null;
                           },
@@ -132,7 +133,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           obscureText: obscurePassword,
                           decoration: InputDecoration(
                             labelText: 'Password',
-                            hintText: 'Minimal 6 karakter',
+                            hintText: 'Minimal $minPasswordLength karakter',
                             prefixIcon: const Icon(Icons.lock_outline, size: 20),
                             suffixIcon: IconButton(
                               tooltip: obscurePassword ? 'Tampilkan password' : 'Sembunyikan password',
@@ -144,8 +145,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             if (val == null || val.trim().isEmpty) {
                               return 'Password wajib diisi';
                             }
-                            if (val.trim().length < 6) {
-                              return 'Password minimal 6 karakter';
+                            if (val.trim().length < minPasswordLength) {
+                              return 'Password minimal $minPasswordLength karakter';
                             }
                             return null;
                           },
@@ -291,8 +292,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                       if (val == null || val.trim().isEmpty) {
                         return 'Password baru wajib diisi';
                       }
-                      if (val.trim().length < 6) {
-                        return 'Password minimal 6 karakter';
+                      if (val.trim().length < minPasswordLength) {
+                        return 'Password minimal $minPasswordLength karakter';
                       }
                       return null;
                     },

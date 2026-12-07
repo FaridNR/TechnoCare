@@ -1,6 +1,8 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:techno_care/data/facility_database.dart';
 import 'package:techno_care/main.dart';
 import 'package:techno_care/models/facility_models.dart';
 import 'package:techno_care/screens/admin_students_screen.dart';
@@ -527,7 +529,7 @@ void main() {
       );
       final shortTech = repo.technicians.firstWhere((t) => t.username == 'tek1');
       expect(repo.resetAccountPassword(shortTech.id), isFalse);
-      expect(repo.lastDbError, contains('kurang dari 6 karakter'));
+      expect(repo.lastDbError, contains('kurang dari 8 karakter'));
       repo.logout();
 
       await repo.login('2411001', '2411001');
@@ -805,7 +807,7 @@ void main() {
       expect(find.text('Password saat ini salah.'), findsOneWidget);
       expect(repo.isLoggedIn, isTrue);
 
-      // Password benar -> akun dihapus, logout, dan laporan dianonimkan
+      // Password benar -> akun dihapus, logout, dan laporan + timeline dianonimkan
       await tester.enterText(find.byKey(const Key('delete_account_password_field')), '2411001');
       await tester.tap(find.byKey(const Key('delete_account_confirm_button')));
       await tester.pumpAndSettle();
@@ -814,6 +816,60 @@ void main() {
       expect(server.users.any((u) => u.username == '2411001'), isFalse);
       expect(server.reports.single.reporterName, 'Pelapor (Akun Dihapus)');
       expect(server.reports.single.reporterNim, 'deleted');
+      expect(
+        server.reports.single.timeline
+            .where((e) => e.role == 'Mahasiswa Pelapor')
+            .every((e) => e.actor == 'Pelapor (Akun Dihapus)'),
+        isTrue,
+      );
+      expect(server.reports.single.supporterNims, isNot(contains('2411001')));
+    });
+
+    test('Security Poin 10-11: JPEG EXIF stripper removes APP1/GPS, CSPRNG filenames, 8-char password & OTP recovery', () async {
+      // 1. JPEG dengan segmen APP1 (EXIF/GPS) + APP0 (JFIF) + SOS (data piksel)
+      final jpegWithExif = Uint8List.fromList([
+        0xFF, 0xD8, // SOI
+        0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46, // APP0 JFIF (pertahankan)
+        0xFF, 0xE1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, // APP1 EXIF (buang)
+        0xFF, 0xFE, 0x00, 0x05, 0x47, 0x50, 0x53, // COM comment (buang)
+        0xFF, 0xDA, 0x00, 0x02, 0x11, 0x22, 0xFF, 0xD9, // SOS + image data + EOI
+      ]);
+      final stripped = FacilityDatabase.stripJpegExifMetadata(jpegWithExif);
+      expect(stripped, Uint8List.fromList([
+        0xFF, 0xD8,
+        0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46,
+        0xFF, 0xDA, 0x00, 0x02, 0x11, 0x22, 0xFF, 0xD9,
+      ]));
+
+      // 2. Nama file acak CSPRNG cocok pola allowlist dan tidak berulang
+      final f1 = FacilityDatabase.generateRandomPhotoFilename('jpg');
+      final f2 = FacilityDatabase.generateRandomPhotoFilename('jpg');
+      expect(RegExp(r'^[0-9a-f]{32}\.jpg$').hasMatch(f1), isTrue);
+      expect(f1, isNot(f2));
+
+      // 3. Kebijakan password minimal 8 karakter & verifikasi OTP reset password di dalam aplikasi
+      expect(minPasswordLength, 8);
+      final server = FakeServer();
+      final repo = fakeRepository(server);
+      expect(await repo.requestPasswordReset('farid@students.universitasmulia.ac.id'), isNull);
+      expect(
+        await repo.verifyPasswordRecoveryOtp(
+          email: 'farid@students.universitasmulia.ac.id',
+          token: '000000',
+        ),
+        isNotNull,
+      );
+      expect(
+        await repo.verifyPasswordRecoveryOtp(
+          email: 'farid@students.universitasmulia.ac.id',
+          token: '654321',
+        ),
+        isNull,
+      );
+      expect(repo.isPasswordRecoveryPending, isTrue);
+      expect(await repo.completePasswordRecovery('pendek7'), contains('minimal 8 karakter'));
+      expect(await repo.completePasswordRecovery('MuliaAman2026'), isNull);
+      expect(await repo.login('2411001', 'MuliaAman2026'), isTrue);
     });
   });
 }

@@ -241,6 +241,30 @@ class FakeFacilityDatabase implements FacilityDatabase {
   }
 
   @override
+  Future<void> verifyPasswordRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    await _network();
+    final cleanEmail = email.trim().toLowerCase();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      throw const BackendException(
+        'Reset password hanya tersedia untuk email mahasiswa @$studentEmailDomain.',
+      );
+    }
+    if (token.trim() != '654321') {
+      throw const BackendException(
+        'Kode OTP reset salah atau sudah kedaluwarsa. Minta kode baru lewat email kampusmu.',
+      );
+    }
+    final user = server.users.where((u) => u.email?.toLowerCase() == cleanEmail).firstOrNull;
+    if (user == null) {
+      throw const BackendException('Kode OTP reset salah atau sudah kedaluwarsa.');
+    }
+    _recoveryUserId = user.id;
+  }
+
+  @override
   StreamSubscription<AuthState>? listenPasswordRecovery(VoidCallback onRecovery) {
     _recoveryListener = onRecovery;
     return null;
@@ -305,12 +329,32 @@ class FakeFacilityDatabase implements FacilityDatabase {
     }
     for (var i = 0; i < server.reports.length; i++) {
       final report = server.reports[i];
-      if (user.nim != null && report.reporterNim == user.nim) {
+      final isReporter = user.nim != null && report.reporterNim == user.nim;
+      final isSupporter = user.nim != null && report.supporterNims.contains(user.nim);
+      if (isReporter || isSupporter) {
+        final nextSupporters = List<String>.from(report.supporterNims);
+        if (user.nim != null) nextSupporters.remove(user.nim);
+        final nextTimeline = isReporter
+            ? report.timeline
+                .map(
+                  (e) => e.role == 'Mahasiswa Pelapor'
+                      ? ReportTimelineEntry(
+                          status: e.status,
+                          actor: 'Pelapor (Akun Dihapus)',
+                          role: e.role,
+                          note: e.note,
+                          timestamp: e.timestamp,
+                          proofPhotoUrl: e.proofPhotoUrl,
+                        )
+                      : e,
+                )
+                .toList()
+            : List<ReportTimelineEntry>.from(report.timeline);
         server.reports[i] = FacilityReport(
           id: report.id,
           code: report.code,
-          reporterName: 'Pelapor (Akun Dihapus)',
-          reporterNim: 'deleted',
+          reporterName: isReporter ? 'Pelapor (Akun Dihapus)' : report.reporterName,
+          reporterNim: isReporter ? 'deleted' : report.reporterNim,
           categoryId: report.categoryId,
           categoryName: report.categoryName,
           building: report.building,
@@ -327,9 +371,9 @@ class FakeFacilityDatabase implements FacilityDatabase {
           rating: report.rating,
           ratingComment: report.ratingComment,
           meTooCount: report.meTooCount,
-          supporterNims: List<String>.from(report.supporterNims),
+          supporterNims: nextSupporters,
           isStudentConfirmed: report.isStudentConfirmed,
-          timeline: List<ReportTimelineEntry>.from(report.timeline),
+          timeline: nextTimeline,
         );
       }
     }

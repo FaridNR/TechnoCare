@@ -50,6 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Forgot password controllers
   final _forgotEmailController = TextEditingController();
+  final _forgotOtpController = TextEditingController();
   final _forgotFormKey = GlobalKey<FormState>();
   bool _resetLinkSent = false;
 
@@ -100,6 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _otpEmailController.dispose();
     _otpController.dispose();
     _forgotEmailController.dispose();
+    _forgotOtpController.dispose();
     super.dispose();
   }
 
@@ -191,7 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
     final message = switch (status) {
       LoginStatus.lockedOut =>
-        'Terlalu banyak percobaan gagal. Coba lagi dalam ${widget.repository.remainingLockoutSeconds} detik.',
+        widget.repository.lastAuthError ??
+            'Terlalu banyak percobaan gagal. Coba lagi dalam ${widget.repository.remainingLockoutSeconds} detik.',
       LoginStatus.invalidDomain =>
         widget.repository.lastAuthError ??
             'Login dengan email hanya diizinkan menggunakan @$studentEmailDomain.',
@@ -303,11 +306,41 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    setState(() => _resetLinkSent = true);
+    setState(() {
+      _resetLinkSent = true;
+      _forgotOtpController.clear();
+    });
     _showSnackBar(
-      'Link reset password telah dikirim ke $email.',
+      'Link reset password telah dikirim ke $email. Kamu juga bisa memasukkan kode OTP dari email.',
       isError: false,
     );
+  }
+
+  Future<void> _handleVerifyRecoveryOtp() async {
+    if (_isSubmitting) return;
+    final email = _forgotEmailController.text.trim().toLowerCase();
+    final token = _forgotOtpController.text.trim();
+    if (!isCampusStudentEmail(email)) {
+      _showSnackBar('Masukkan email @$studentEmailDomain yang terdaftar.');
+      return;
+    }
+    if (token.length < 6) {
+      _showSnackBar('Masukkan kode OTP 6 digit dari email kampusmu.');
+      return;
+    }
+    setState(() => _isSubmitting = true);
+
+    final error = await widget.repository.verifyPasswordRecoveryOtp(
+      email: email,
+      token: token,
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (error != null) {
+      _showSnackBar(error);
+    }
   }
 
   Widget _buildHeader() {
@@ -597,7 +630,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
-                  'Mahasiswa login memakai email @$studentEmailDomain atau NIM. Admin dan teknisi login memakai username akun.',
+                  'Mahasiswa login memakai email @$studentEmailDomain atau NIM.',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.textSecondary,
@@ -985,7 +1018,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Link reset password telah dikirim ke ${_forgotEmailController.text.trim().toLowerCase()}. Cek Inbox atau folder Spam lalu buka tautan tersebut untuk mengatur password baru.',
+                      'Instruksi reset password telah dikirim ke ${_forgotEmailController.text.trim().toLowerCase()}. Masukkan kode OTP 6 digit dari email di bawah ini, atau buka tautan reset dari Inbox/Spam.',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppTheme.primaryDark,
@@ -995,6 +1028,40 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              key: const Key('forgot_otp_field'),
+              controller: _forgotOtpController,
+              keyboardType: TextInputType.number,
+              maxLength: 8,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Kode OTP Reset (6 digit)',
+                floatingLabelBehavior: FloatingLabelBehavior.never,
+                hintText: 'Masukkan kode OTP dari email',
+                prefixIcon: Icon(Icons.pin_outlined, size: 20),
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 46,
+              child: OutlinedButton(
+                key: const Key('forgot_verify_otp_button'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.primaryDark,
+                  side: const BorderSide(color: AppTheme.primaryDark, width: 1.3),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: _isSubmitting ? null : _handleVerifyRecoveryOtp,
+                child: const Text(
+                  'Verifikasi Kode OTP Reset',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
               ),
             ),
             const SizedBox(height: 16),

@@ -174,9 +174,11 @@ void main() {
     expect(find.text('Alur Monitoring Fasilitas Kampus'), findsOneWidget);
     expect(find.text('Posko Keamanan & Satpam UM'), findsNothing);
 
-    // 5. Buka tab Profil
+    // 5. Buka tab Profil (tanpa AppBar redundan Profil Pengguna & tombol logout atas)
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
+    expect(find.text('Profil Pengguna'), findsNothing);
+    expect(find.byTooltip('Logout'), findsNothing);
     expect(find.text('Email Terverifikasi'), findsOneWidget);
     expect(find.text('Edit Data Diri'), findsOneWidget);
     expect(find.text('Ubah Password'), findsOneWidget);
@@ -192,9 +194,10 @@ void main() {
     await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
 
-    // Verifikasi kembali ke Halaman Login dengan tombol Login
+    // Verifikasi kembali ke Halaman Login dengan tombol Login (tanpa info username admin/teknisi)
     expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
     expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
+    expect(find.textContaining('Admin dan teknisi'), findsNothing);
 
     // 7. Login sebagai Admin Sarpras dengan username 112233 & password 123456
     await tester.enterText(find.byKey(const Key('login_identifier_field')), 'admin');
@@ -253,7 +256,10 @@ void main() {
     // 8. Logout Admin -> Login Teknisi (445566/123456), ambil tugas dengan nama pelaksana lalu perbarui ke Diperbaiki
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Logout'));
+    final adminLogoutBtn = find.text('Keluar dari Akun (Logout)');
+    await tester.ensureVisible(adminLogoutBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(adminLogoutBtn);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ElevatedButton, 'Keluar'));
     await tester.pumpAndSettle();
