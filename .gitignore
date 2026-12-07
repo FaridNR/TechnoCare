@@ -51,3 +51,9 @@ app.*.map.json
 supabase.config.json
 supabase/.temp/
 supabase/.branches/
+
+# Android release signing (jangan pernah commit keystore & password ke Git)
+android/key.properties
+android/build/
+*.jks
+*.keystore

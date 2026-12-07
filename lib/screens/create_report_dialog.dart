@@ -64,7 +64,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     return buildings.contains(_selectedBuilding) ? _selectedBuilding : buildings.first;
   }
 
+  bool _isPickingPhoto = false;
+
   Future<void> _pickPhoto() async {
+    if (_isSubmitting || _isPickingPhoto) return;
     if (_attachedPhotos.length >= _maxPhotos) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -75,11 +78,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       return;
     }
 
+    _isPickingPhoto = true;
     final result = await PhotoPickerHelper.pickImageWithSheet(
       context,
       title: 'Lampirkan Foto Kerusakan',
       subtitle: 'Pilih kamera untuk memotret atau galeri untuk memilih foto',
     );
+    _isPickingPhoto = false;
+    if (!mounted) return;
     if (result != null) {
       setState(() {
         final toAdd = result.paths.isNotEmpty ? result.paths : [result.path];
@@ -118,10 +124,20 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     if (!hasPhoto) {
       setState(() => _photoError = true);
     }
-    if (isFormValid &&
-        hasPhoto &&
-        effectiveCategory != null &&
-        effectiveBuilding.isNotEmpty) {
+    if (effectiveCategory == null || effectiveBuilding.isEmpty) {
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppTheme.urgentRed,
+          content: Text(
+            'Data gedung atau kategori fasilitas belum tersedia. Muat ulang aplikasi lalu coba lagi.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (isFormValid && hasPhoto) {
       // Simpan salinan list foto sebelum form dikosongkan
       final photosToSubmit = List<String>.from(_attachedPhotos);
 
@@ -200,17 +216,19 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primary),
               onPressed: () {
+                final navigator = Navigator.of(context);
                 if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
-                if (Navigator.canPop(context)) Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ReportDetailScreen(
-                      reportId: report.id,
-                      repository: widget.repository,
-                    ),
+                final route = MaterialPageRoute(
+                  builder: (_) => ReportDetailScreen(
+                    reportId: report.id,
+                    repository: widget.repository,
                   ),
                 );
+                if (navigator.canPop()) {
+                  navigator.pushReplacement(route);
+                } else {
+                  navigator.push(route);
+                }
               },
               child: const Text('Lihat Detail Tiket'),
             ),
@@ -410,16 +428,23 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                 ? 'Sudah Didukung (${similarReports.first.meTooCount})'
                                 : 'Saya Juga Mengalami (${similarReports.first.meTooCount})',
                           ),
-                          onPressed: widget.repository.hasSupportedReport(similarReports.first.id)
+                          onPressed: (_isSubmitting ||
+                                  widget.repository.hasSupportedReport(similarReports.first.id))
                               ? null
                               : () {
-                                  widget.repository.supportExistingReport(similarReports.first.id);
+                                  final ok = widget.repository
+                                      .supportExistingReport(similarReports.first.id);
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text('Dukungan kamu untuk ${similarReports.first.code} berhasil dicatat!'),
+                                      backgroundColor: ok ? AppTheme.primary : AppTheme.urgentRed,
+                                      content: Text(
+                                        ok
+                                            ? 'Dukungan kamu untuk ${similarReports.first.code} berhasil dicatat!'
+                                            : 'Dukungan tidak dapat dicatat saat ini.',
+                                      ),
                                     ),
                                   );
-                                  if (Navigator.canPop(context)) Navigator.pop(context);
+                                  if (ok && Navigator.canPop(context)) Navigator.pop(context);
                                 },
                         ),
                       ),
@@ -534,7 +559,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                               _attachedPhotos.isEmpty ? 'Pilih Foto' : 'Tambah',
                               style: const TextStyle(fontSize: 12),
                             ),
-                            onPressed: _pickPhoto,
+                            onPressed: _isSubmitting ? null : _pickPhoto,
                           ),
                       ],
                     ),
@@ -562,7 +587,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             if (idx == _attachedPhotos.length) {
                               // Tombol Tambah di ujung daftar thumbnail
                               return InkWell(
-                                onTap: _pickPhoto,
+                                onTap: _isSubmitting ? null : _pickPhoto,
                                 borderRadius: BorderRadius.circular(8),
                                 child: Container(
                                   width: 72,
@@ -633,7 +658,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                     button: true,
                                     child: GestureDetector(
                                       behavior: HitTestBehavior.opaque,
-                                      onTap: () => setState(() => _attachedPhotos.removeAt(idx)),
+                                      onTap: _isSubmitting
+                                          ? null
+                                          : () => setState(() => _attachedPhotos.removeAt(idx)),
                                       child: SizedBox(
                                         width: 44,
                                         height: 44,

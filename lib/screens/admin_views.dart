@@ -204,13 +204,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
               // Daftar Antrian
               Expanded(
-                child: filteredReports.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
+                child: RefreshIndicator(
+                  color: AppTheme.primary,
+                  onRefresh: widget.repository.refresh,
+                  child: filteredReports.isEmpty
+                      ? LayoutBuilder(
+                          builder: (context, constraints) => SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
                               Container(
                                 width: 64,
                                 height: 64,
@@ -249,12 +257,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                       _searchController.clear();
                                     });
                                   },
-                                ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      )
+                      ),
+                    ),
+                  )
                     : ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(
                           parent: ClampingScrollPhysics(),
@@ -355,6 +366,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           );
                         },
                       ),
+                ),
               ),
             ],
           ),
@@ -540,7 +552,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         final healthScore = total > 0
             ? ((completed + (inProgress * 0.5)) / total * 100).round()
             : 0;
-        final isCompactPhone = MediaQuery.sizeOf(context).width < 360;
+        final isCompactPhone = MediaQuery.sizeOf(context).width < 390;
 
         return Scaffold(
           backgroundColor: AppTheme.background,
@@ -837,17 +849,21 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
     required List<FacilityReport> reports,
     required int total,
   }) {
+    final statuses = widget.isTechnicianScope
+        ? const [ReportStatus.diproses, ReportStatus.diperbaiki, ReportStatus.selesai]
+        : ReportStatus.values;
     final counts = <ReportStatus, int>{
-      for (final st in ReportStatus.values)
+      for (final st in statuses)
         st: reports.where((r) => r.status == st).length,
     };
     final maxCount = counts.values.fold<int>(0, math.max);
     final yMax = maxCount <= 0 ? 4 : maxCount;
     final yMid = (yMax / 2).ceil();
-    final activeStatus = _selectedStatus ??
-        (total > 0
+    final activeStatus = (_selectedStatus != null && statuses.contains(_selectedStatus))
+        ? _selectedStatus!
+        : (total > 0
             ? counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key
-            : ReportStatus.dilaporkan);
+            : statuses.first);
     final activeCount = counts[activeStatus] ?? 0;
     final activePercent = total > 0 ? (activeCount / total * 100).round() : 0;
 
@@ -916,7 +932,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                           ),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
-                            children: ReportStatus.values.map((st) {
+                            children: statuses.map((st) {
                               final count = counts[st] ?? 0;
                               final ratio = yMax > 0 ? (count / yMax).clamp(0.0, 1.0) : 0.0;
                               final isSelected = activeStatus == st;
@@ -1399,11 +1415,12 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                   icon: Icons.pending_actions_rounded,
                   label: 'Aktif / Proses',
                 ),
-                _buildLegendItem(
-                  color: ReportStatus.ditolak.color,
-                  icon: Icons.cancel_outlined,
-                  label: 'Ditolak',
-                ),
+                if (!widget.isTechnicianScope)
+                  _buildLegendItem(
+                    color: ReportStatus.ditolak.color,
+                    icon: Icons.cancel_outlined,
+                    label: 'Ditolak',
+                  ),
               ],
             ),
             const SizedBox(height: 14),
@@ -1638,12 +1655,15 @@ class AdminMasterDataScreen extends StatelessWidget {
 
   void _showAddOrEditBuildingDialog(BuildContext context, FacilityRepository repo, [String? existingBuilding]) {
     final isEdit = existingBuilding != null;
-    final controller = TextEditingController(text: existingBuilding ?? '');
     final formKey = GlobalKey<FormState>();
 
     showDialog(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => DialogControllerScope(
+        initialTexts: [existingBuilding ?? ''],
+        builder: (_, controllers) {
+          final controller = controllers[0];
+          return AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(isEdit ? 'Edit Nama Gedung' : 'Tambah Gedung Baru'),
         content: Form(
@@ -1707,9 +1727,11 @@ class AdminMasterDataScreen extends StatelessWidget {
                 );
               }
             },
-            child: Text(isEdit ? 'Simpan' : 'Tambah'),
-          ),
-        ],
+              child: Text(isEdit ? 'Simpan' : 'Tambah'),
+            ),
+          ],
+        );
+        },
       ),
     );
   }
@@ -1751,7 +1773,6 @@ class AdminMasterDataScreen extends StatelessWidget {
 
   void _showAddOrEditCategoryDialog(BuildContext context, FacilityRepository repo, [FacilityCategory? existingCategory]) {
     final isEdit = existingCategory != null;
-    final controller = TextEditingController(text: existingCategory?.name ?? '');
     IconData selectedIcon = existingCategory?.icon ?? Icons.build_circle_outlined;
     final formKey = GlobalKey<FormState>();
 
@@ -1772,8 +1793,12 @@ class AdminMasterDataScreen extends StatelessWidget {
 
     showDialog(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+      builder: (dialogCtx) => DialogControllerScope(
+        initialTexts: [existingCategory?.name ?? ''],
+        builder: (_, controllers) {
+          final controller = controllers[0];
+          return StatefulBuilder(
+            builder: (ctx, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Text(isEdit ? 'Edit Kategori Fasilitas' : 'Tambah Kategori Fasilitas'),
           content: Form(
@@ -1868,10 +1893,12 @@ class AdminMasterDataScreen extends StatelessWidget {
                   );
                 }
               },
-              child: Text(isEdit ? 'Simpan' : 'Tambah'),
-            ),
-          ],
-        ),
+                child: Text(isEdit ? 'Simpan' : 'Tambah'),
+              ),
+            ],
+          ),
+        );
+        },
       ),
     );
   }
@@ -2052,12 +2079,16 @@ class AdminMasterDataScreen extends StatelessWidget {
 
               // Section 2: Kategori Fasilitas
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Kategori Fasilitas Kampus',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                  const Expanded(
+                    child: Text(
+                      'Kategori Fasilitas Kampus',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton.icon(
                     style: TextButton.styleFrom(
                       foregroundColor: AppTheme.primaryDark,

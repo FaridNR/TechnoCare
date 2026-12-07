@@ -299,7 +299,7 @@ class StyledDropdownFormField<T> extends StatelessWidget {
                         }),
                       );
 
-                      if (pickedIndex != null) {
+                      if (pickedIndex != null && field.mounted) {
                         final picked = items[pickedIndex].value;
                         field.didChange(picked);
                         onChanged?.call(picked);
@@ -337,4 +337,37 @@ class StyledDropdownFormField<T> extends StatelessWidget {
       },
     );
   }
+}
+
+/// Membungkus dialog/bottom sheet agar TextEditingController selalu di-dispose
+/// setelah animasi penutupan route selesai.
+class DialogControllerScope extends StatefulWidget {
+  final List<String> initialTexts;
+  final Widget Function(BuildContext context, List<TextEditingController> controllers) builder;
+
+  const DialogControllerScope({
+    super.key,
+    required this.initialTexts,
+    required this.builder,
+  });
+
+  @override
+  State<DialogControllerScope> createState() => _DialogControllerScopeState();
+}
+
+class _DialogControllerScopeState extends State<DialogControllerScope> {
+  late final List<TextEditingController> _controllers = [
+    for (final text in widget.initialTexts) TextEditingController(text: text),
+  ];
+
+  @override
+  void dispose() {
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _controllers);
 }

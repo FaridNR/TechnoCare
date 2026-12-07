@@ -8,6 +8,7 @@ import 'package:techno_care/screens/admin_students_screen.dart';
 import 'package:techno_care/screens/admin_views.dart';
 import 'package:techno_care/screens/create_report_dialog.dart';
 import 'package:techno_care/screens/login_screen.dart';
+import 'package:techno_care/screens/profile_screen.dart';
 import 'package:techno_care/screens/report_detail_screen.dart';
 import 'package:techno_care/screens/student_views.dart';
 import 'package:techno_care/screens/technician_views.dart';
@@ -43,7 +44,8 @@ void main() {
     expect(find.text('TechnoCare'), findsOneWidget);
     expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
     expect(find.text('Ingat Login'), findsOneWidget);
-    expect(find.text('Login'), findsOneWidget);
+    expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
+    expect(find.byKey(const Key('auth_tab_signup')), findsOneWidget);
 
     // Toggle centang "Ingat Login"
     await tester.tap(find.text('Ingat Login'));
@@ -53,11 +55,11 @@ void main() {
     expect(find.text('Pilih Akun Uji Coba Cepat:'), findsNothing);
     expect(find.byType(ActionChip), findsNothing);
 
-    // 2. Login sebagai Farid (Mahasiswa) via input NIM & Password
-    await tester.enterText(find.widgetWithText(TextFormField, 'NIM'), '2411001');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), '2411001');
+    // 2. Login sebagai Farid (Mahasiswa) via input Email atau NIM & Password
+    await tester.enterText(find.byKey(const Key('login_identifier_field')), '2411001');
+    await tester.enterText(find.byKey(const Key('login_password_field')), '2411001');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Login'));
+    await tester.tap(find.byKey(const Key('login_submit_button')));
     await tester.pumpAndSettle();
 
     // Verifikasi masuk ke Beranda Mahasiswa
@@ -175,11 +177,16 @@ void main() {
     // 5. Buka tab Profil
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
-    expect(find.text('Ubah Password Akun'), findsOneWidget);
-    expect(find.text('Password Saat Ini'), findsOneWidget);
+    expect(find.text('Email Terverifikasi'), findsOneWidget);
+    expect(find.text('Edit Data Diri'), findsOneWidget);
+    expect(find.text('Ubah Password'), findsOneWidget);
+    expect(find.text('Tentang Aplikasi'), findsOneWidget);
 
     // 6. Logout untuk kembali ke Halaman Login
-    await tester.tap(find.text('Keluar dari Akun (Logout)'));
+    final logoutBtn = find.text('Keluar dari Akun (Logout)');
+    await tester.ensureVisible(logoutBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(logoutBtn);
     await tester.pumpAndSettle();
     expect(find.text('Konfirmasi Logout'), findsOneWidget);
     await tester.tap(find.text('Keluar'));
@@ -187,13 +194,13 @@ void main() {
 
     // Verifikasi kembali ke Halaman Login dengan tombol Login
     expect(find.text('Monitoring Fasilitas Universitas Mulia'), findsOneWidget);
-    expect(find.text('Login'), findsOneWidget);
+    expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
 
     // 7. Login sebagai Admin Sarpras dengan username 112233 & password 123456
-    await tester.enterText(find.widgetWithText(TextFormField, 'NIM'), '112233');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), '123456');
+    await tester.enterText(find.byKey(const Key('login_identifier_field')), 'admin');
+    await tester.enterText(find.byKey(const Key('login_password_field')), '123456');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Login'));
+    await tester.tap(find.byKey(const Key('login_submit_button')));
     await tester.pumpAndSettle();
 
     // Verifikasi Dashboard Admin
@@ -220,16 +227,17 @@ void main() {
     expect(find.text('Statistik'), findsOneWidget);
     expect(find.text('Gedung'), findsOneWidget);
 
-    // Buka tab Akun (Manajemen Mahasiswa & Teknisi oleh Admin)
+    // Buka tab Akun (Mahasiswa Read-Only & Kelola Teknisi oleh Admin)
     await tester.tap(find.text('Akun'));
     await tester.pumpAndSettle();
-    expect(find.text('Kelola Data Mahasiswa'), findsOneWidget);
-    expect(find.text('Input Mahasiswa'), findsOneWidget);
+    expect(find.text('Data Mahasiswa'), findsOneWidget);
+    expect(find.text('Input Mahasiswa'), findsNothing);
     expect(find.text('Total: 1 Mahasiswa'), findsOneWidget);
     expect(find.text('Farid Noor Rahman'), findsOneWidget);
     await tester.tap(find.text('Teknisi (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Kelola Akun Teknisi'), findsOneWidget);
+    expect(find.text('Input Teknisi'), findsOneWidget);
     expect(find.text('Total: 1 Teknisi'), findsOneWidget);
 
     // Buka tab Gedung (Master Data 5 Gedung)
@@ -250,10 +258,10 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Keluar'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'NIM'), '445566');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), '123456');
+    await tester.enterText(find.byKey(const Key('login_identifier_field')), 'teknisi1');
+    await tester.enterText(find.byKey(const Key('login_password_field')), '123456');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Login'));
+    await tester.tap(find.byKey(const Key('login_submit_button')));
     await tester.pumpAndSettle();
     expect(find.text('Tugas Perbaikan Teknisi'), findsOneWidget);
 
@@ -301,14 +309,14 @@ void main() {
 
     // Login screen di 320px
     expect(find.text('TechnoCare'), findsOneWidget);
-    expect(find.text('Login'), findsOneWidget);
+    expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
 
-    // Login di 320px menggunakan input NIM & Password
-    await tester.enterText(find.widgetWithText(TextFormField, 'NIM'), '2411001');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), '2411001');
+    // Login di 320px menggunakan input Email atau NIM & Password
+    await tester.enterText(find.byKey(const Key('login_identifier_field')), '2411001');
+    await tester.enterText(find.byKey(const Key('login_password_field')), '2411001');
     await tester.pumpAndSettle();
 
-    final loginBtn = find.widgetWithText(ElevatedButton, 'Login');
+    final loginBtn = find.byKey(const Key('login_submit_button'));
     await tester.ensureVisible(loginBtn);
     await tester.pumpAndSettle();
     await tester.tap(loginBtn);
@@ -392,23 +400,23 @@ void main() {
     expect(find.text('Kipas angin mengeluarkan asap.'), findsNothing);
   });
 
-  testWidgets('Login screen uses NIM label and no NIM/Nama or NIM/Username', (WidgetTester tester) async {
+  testWidgets('Login screen shows Login/Sign Up tabs, Email atau NIM label, and Forgot Password button', (WidgetTester tester) async {
     await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
-    // Pastikan label input adalah NIM dan bukan NIM / Username atau NIM/Nama
-    expect(find.text('NIM'), findsOneWidget);
-    expect(find.text('NIM / Username'), findsNothing);
-    expect(find.text('nim/nama'), findsNothing);
+    expect(find.text('Email atau NIM'), findsOneWidget);
+    expect(find.byKey(const Key('auth_tab_login')), findsOneWidget);
+    expect(find.byKey(const Key('auth_tab_signup')), findsOneWidget);
+    expect(find.byKey(const Key('forgot_password_button')), findsOneWidget);
   });
 
   testWidgets('Login screen shows non-enumerating error and rate limits repeated failures', (WidgetTester tester) async {
     await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
-    final nimInput = find.widgetWithText(TextFormField, 'NIM');
-    final passInput = find.widgetWithText(TextFormField, 'Password');
-    final loginBtn = find.widgetWithText(ElevatedButton, 'Login');
+    final nimInput = find.byKey(const Key('login_identifier_field'));
+    final passInput = find.byKey(const Key('login_password_field'));
+    final loginBtn = find.byKey(const Key('login_submit_button'));
 
     // 1. Tes NIM salah -> pesan generik (anti enumerasi)
     await tester.enterText(nimInput, '9999999');
@@ -417,7 +425,7 @@ void main() {
     await tester.tap(loginBtn);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('NIM atau password salah'), findsOneWidget);
+    expect(find.textContaining('Email/NIM atau password salah'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
@@ -434,7 +442,7 @@ void main() {
 
   testWidgets('Admin Master Data building & category add, edit, and delete test', (WidgetTester tester) async {
     final repo = fakeRepository();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     // Test direct repository operations
     expect(repo.buildings.length, 5);
     expect(repo.buildings.contains('Gedung Putih'), isTrue);
@@ -475,45 +483,54 @@ void main() {
     expect(repo.categories.length, initialCatCount);
   });
 
-  testWidgets('Admin can edit student account and change forgotten password', (WidgetTester tester) async {
+  testWidgets('Admin can edit/reset technician accounts while student accounts are strictly read-only', (WidgetTester tester) async {
     final server = FakeServer();
     final repo = fakeRepository(server);
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     final student = repo.students.firstWhere((s) => s.nim == '2411001');
+    final tech = repo.technicians.firstWhere((t) => t.username == 'teknisi1');
 
-    // 1. Admin ganti password langsung (lupa password), dikirim ke server Auth
-    final changePassOk = repo.setStudentPassword(student.id, 'RahasiaBaru2026');
+    // 1. Admin TIDAK boleh menambah, mengubah, mengganti password, atau menghapus mahasiswa
+    expect(
+      await repo.addStudent(name: 'Ilegal', nim: '2411999', prodi: 'S1 Informatika'),
+      isFalse,
+    );
+    expect(repo.setStudentPassword(student.id, 'RahasiaBaru2026'), isFalse);
+    expect(
+      repo.updateStudent(
+        id: student.id,
+        name: 'Tidak Boleh Berubah',
+        prodi: 'S1 Sistem Informasi',
+      ),
+      isFalse,
+    );
+    expect(repo.resetStudentPassword(student.id), isFalse);
+    repo.deleteAccount(student.id);
+    expect(repo.students.any((s) => s.id == student.id), isTrue);
+    expect(server.passwords['2411001'], '2411001');
+
+    // 2. Admin BOLEH mengubah data dan mengganti/reset password teknisi
+    final changePassOk = repo.setAccountPassword(tech.id, 'RahasiaTeknisi26');
     expect(changePassOk, isTrue);
     await repo.flushDatabase();
-    expect(server.passwords['2411001'], 'RahasiaBaru2026');
+    expect(server.passwords['teknisi1'], 'RahasiaTeknisi26');
 
-    // Mahasiswa bisa login dengan password baru
-    repo.logout();
-    final loginOk = await repo.login('2411001', 'RahasiaBaru2026');
-    expect(loginOk, isTrue);
-    expect(repo.currentUser?.id, student.id);
-    repo.logout();
-
-    // 2. Admin edit profil mahasiswa sekaligus ganti password
-    await repo.login('112233', '123456');
-    final updateOk = repo.updateStudent(
-      id: student.id,
-      name: 'Farid Noor Rahman, S.Kom.',
-      prodi: 'S1 Sistem Informasi',
-      newPassword: 'PasswordUpdate123',
+    final updateTechOk = repo.updateTechnician(
+      id: tech.id,
+      name: 'Teknisi Senior UM',
+      newPassword: 'TeknisiUpdate123',
     );
-    expect(updateOk, isTrue);
-    expect(student.name, 'Farid Noor Rahman, S.Kom.');
-    expect(student.prodi, 'S1 Sistem Informasi');
+    expect(updateTechOk, isTrue);
+    expect(tech.name, 'Teknisi Senior UM');
     await repo.flushDatabase();
-    expect(server.passwords['2411001'], 'PasswordUpdate123');
-    expect(server.users.firstWhere((u) => u.id == student.id).name, 'Farid Noor Rahman, S.Kom.');
+    expect(server.passwords['teknisi1'], 'TeknisiUpdate123');
+    expect(server.users.firstWhere((u) => u.id == tech.id).name, 'Teknisi Senior UM');
 
-    // 3. Reset password ke default NIM
-    final resetOk = repo.resetStudentPassword(student.id);
+    // 3. Reset password teknisi ke ID default
+    final resetOk = repo.resetAccountPassword(tech.id);
     expect(resetOk, isTrue);
     await repo.flushDatabase();
-    expect(server.passwords['2411001'], '2411001');
+    expect(server.passwords['teknisi1'], 'teknisi1');
   });
 
   testWidgets('CampusBackground widget renders asset image and child content cleanly', (WidgetTester tester) async {
@@ -627,7 +644,7 @@ void main() {
     expect(find.text('Lapor Baru'), findsNothing);
   });
 
-  testWidgets('Login screen uses TextInputType.number for NIM field', (WidgetTester tester) async {
+  testWidgets('Login screen uses emailAddress keyboard for Email atau NIM field', (WidgetTester tester) async {
     final repo = fakeRepository();
     await tester.pumpWidget(
       MaterialApp(
@@ -635,12 +652,12 @@ void main() {
       ),
     );
 
-    final nimFinder = find.widgetWithText(TextFormField, 'NIM');
-    expect(nimFinder, findsOneWidget);
+    final idFinder = find.byKey(const Key('login_identifier_field'));
+    expect(idFinder, findsOneWidget);
     final textField = tester.widget<TextField>(
-      find.descendant(of: nimFinder, matching: find.byType(TextField)),
+      find.descendant(of: idFinder, matching: find.byType(TextField)),
     );
-    expect(textField.keyboardType, TextInputType.number);
+    expect(textField.keyboardType, TextInputType.emailAddress);
   });
 
   testWidgets('StudentReportsListScreen supports pull to refresh via RefreshIndicator', (WidgetTester tester) async {
@@ -669,14 +686,14 @@ void main() {
       description: 'Tidak menyala.',
     );
     repo.logout();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     repo.updateReportStatus(
       reportId: createdReport.id,
       nextStatus: ReportStatus.diproses,
       note: 'Diteruskan ke teknisi.',
     );
     repo.logout();
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     repo.updateReportStatus(
       reportId: createdReport.id,
       nextStatus: ReportStatus.diperbaiki,
@@ -700,26 +717,29 @@ void main() {
       comment: 'Keren, fasilitas AC sudah dingin optimal!',
     );
 
-    expect(createdReport.rating, 5);
-    expect(createdReport.ratingComment, 'Keren, fasilitas AC sudah dingin optimal!');
+    final rated = repo.findReportById(createdReport.id)!;
+    expect(rated.rating, 5);
+    expect(rated.ratingComment, 'Keren, fasilitas AC sudah dingin optimal!');
   });
 
-  testWidgets('Repository starts clean with 2411001, 112233, and 445566 accounts and no dummy reports', (WidgetTester tester) async {
+  testWidgets('Repository starts clean with 2411001, admin, and teknisi1 accounts and no dummy reports', (WidgetTester tester) async {
     final repo = fakeRepository();
     // Sebelum login tidak ada data apa pun di memori (semua dari server setelah login)
     expect(repo.reports, isEmpty);
     expect(repo.notifications, isEmpty);
     expect(repo.allUsers, isEmpty);
     expect(await repo.login('2411001', '2411001'), isTrue);
-    expect(repo.allUsers.length, 3);
+    expect(repo.allUsers.length, 1);
     expect(repo.reports, isEmpty);
     repo.logout();
-    expect(await repo.login('112233', '123456'), isTrue);
+    expect(await repo.login('admin', '123456'), isTrue);
+    expect(repo.allUsers.length, 3);
     repo.logout();
-    expect(await repo.login('445566', '123456'), isTrue);
+    expect(await repo.login('teknisi1', '123456'), isTrue);
     repo.logout();
-    expect(await repo.login('admin', '123456'), isFalse);
-    expect(await repo.login('112233', 'admin'), isFalse);
+    expect(await repo.login('112233', '123456'), isFalse);
+    expect(await repo.login('445566', '123456'), isFalse);
+    expect(await repo.login('admin', 'admin'), isFalse);
     expect(await repo.login('2411003', '2411003'), isFalse);
   });
 
@@ -752,9 +772,9 @@ void main() {
     expect(find.text('Gedung Teknik'), findsOneWidget);
   });
 
-  testWidgets('AdminStudentsScreen add student form hides kelas and lists all 12 S1 prodi', (WidgetTester tester) async {
+  testWidgets('AdminStudentsScreen Mahasiswa tab is read-only and displays student email & phone', (WidgetTester tester) async {
     final repo = fakeRepository();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     await tester.pumpWidget(
       MaterialApp(
         home: AdminStudentsScreen(repository: repo),
@@ -762,36 +782,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Pastikan kartu mahasiswa tidak menampilkan Kelas
-    expect(find.textContaining('Kelas'), findsNothing);
+    // Tab Mahasiswa hanya lihat: tanpa FAB Input Mahasiswa, tanpa tombol tambah, tanpa PopupMenu
+    expect(find.text('Data Mahasiswa'), findsOneWidget);
+    expect(find.text('Input Mahasiswa'), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(find.text('farid@students.universitasmulia.ac.id'), findsOneWidget);
+    expect(find.text('081234567890'), findsOneWidget);
 
-    // Buka dialog Tambah Mahasiswa Baru
-    await tester.tap(find.text('Input Mahasiswa'));
+    // Pindah ke tab Teknisi: FAB Input Teknisi & PopupMenu tersedia
+    await tester.tap(find.text('Teknisi (1)'));
     await tester.pumpAndSettle();
-    expect(find.text('Tambah Mahasiswa Baru'), findsOneWidget);
-    expect(find.text('Kelas Mahasiswa'), findsNothing);
-
-    // Buka dropdown Program Studi dan pilih salah satu prodi baru
-    await tester.tap(find.text('S1 Informatika').last);
-    await tester.pumpAndSettle();
-
-    expect(find.text('S1 Desain Komunikasi Visual'), findsOneWidget);
-    expect(find.text('S1 Farmasi'), findsOneWidget);
-    expect(find.text('S1 PG-PAUD'), findsOneWidget);
-    expect(find.text('S1 Hukum'), findsOneWidget);
-    expect(find.text('S1 Teknik Industri'), findsOneWidget);
-    expect(find.text('S1 Teknik Sipil'), findsOneWidget);
-    await tester.ensureVisible(find.text('S1 Teknologi Pangan dan Hasil Pertanian'));
-    await tester.tap(find.text('S1 Teknologi Pangan dan Hasil Pertanian'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.widgetWithText(TextFormField, 'Nama Lengkap'), 'Dewi Lestari');
-    await tester.enterText(find.widgetWithText(TextFormField, 'NIM Mahasiswa'), '2411088');
-    await tester.tap(find.text('Tambah Mahasiswa'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Dewi Lestari'), findsOneWidget);
-    expect(find.text('S1 Teknologi Pangan dan Hasil Pertanian'), findsOneWidget);
+    expect(find.text('Input Teknisi'), findsOneWidget);
+    expect(find.byType(PopupMenuButton<String>), findsOneWidget);
   });
 
   testWidgets('AdminStatsScreen renders interactive bar charts for status, category, and building at 320px and 390px', (WidgetTester tester) async {
@@ -817,7 +820,7 @@ void main() {
       description: 'Tidak ada koneksi.',
     );
     repo.logout();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     repo.updateReportStatus(
       reportId: r1.id,
       nextStatus: ReportStatus.diproses,
@@ -829,7 +832,7 @@ void main() {
       note: 'Sedang dicek.',
     );
     repo.logout();
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     repo.claimReportByTechnician(
       reportId: r2.id,
       technicianName: 'Teknisi B',
@@ -850,7 +853,7 @@ void main() {
       proofPhotoUrl: 'assets/images/sample_report.jpg',
     );
     repo.logout();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
 
     await tester.pumpWidget(
       MaterialApp(
@@ -904,7 +907,7 @@ void main() {
       description: 'Tidak dingin.',
     );
     repo.logout();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
 
     await tester.pumpWidget(
       MaterialApp(
@@ -940,10 +943,30 @@ void main() {
 
   testWidgets('Regression B & C: AdminStudents menu has zero overflow, proofPhotos not duplicated, closed tickets locked, and StudentHome ignores rejected', (WidgetTester tester) async {
     final repo = fakeRepository();
-    await repo.login('112233', '123456');
-    await repo.addStudent(name: 'Budi', nim: '2411002', prodi: 'S1 Informatika');
-    // deleteStudent tidak boleh menghapus admin, updateCategory tolak duplikat
-    repo.deleteStudent('u_admin');
+    // Mahasiswa kedua mendaftar mandiri dan verifikasi OTP email
+    expect(
+      await repo.signUpStudent(
+        name: 'Budi',
+        nim: '2411002',
+        prodi: 'S1 Informatika',
+        email: 'budi@students.universitasmulia.ac.id',
+        phone: '081233445566',
+        password: 'passwordBudi',
+      ),
+      isNull,
+    );
+    expect(
+      await repo.verifyStudentSignupOtp(
+        email: 'budi@students.universitasmulia.ac.id',
+        token: '123456',
+      ),
+      isNull,
+    );
+    repo.logout();
+
+    await repo.login('admin', '123456');
+    // deleteAccount tidak boleh menghapus admin atau mahasiswa, updateCategory tolak duplikat
+    repo.deleteAccount('u_admin');
     expect(repo.allUsers.any((u) => u.id == 'u_admin'), isTrue);
     expect(repo.updateCategory(id: repo.categories[1].id, newName: repo.categories[0].name), isFalse);
     repo.logout();
@@ -969,13 +992,13 @@ void main() {
     expect(repo.supportExistingReport(r1.id), isFalse);
     repo.logout();
 
-    await repo.login('2411002', '2411002');
+    await repo.login('2411002', 'passwordBudi');
     expect(repo.supportExistingReport(r1.id), isTrue);
     expect(repo.supportExistingReport(r1.id), isFalse);
-    expect(r1.meTooCount, 2);
+    expect(repo.findReportById(r1.id)!.meTooCount, 2);
     repo.logout();
 
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     repo.updateReportStatus(
       reportId: r1.id,
       nextStatus: ReportStatus.diproses,
@@ -988,7 +1011,7 @@ void main() {
       proofPhotoUrl: 'assets/images/sample_report.jpg',
     );
     repo.logout();
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     repo.updateReportStatus(
       reportId: r1.id,
       nextStatus: ReportStatus.diperbaiki,
@@ -998,9 +1021,11 @@ void main() {
     );
     repo.logout();
 
-    // 1. AdminStudentsScreen PopupMenu opens with zero RenderFlex overflow
-    await repo.login('112233', '123456');
+    // 1. AdminStudentsScreen tab Teknisi PopupMenu opens with zero RenderFlex overflow
+    await repo.login('admin', '123456');
     await tester.pumpWidget(MaterialApp(home: AdminStudentsScreen(repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Teknisi (1)'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pumpAndSettle();
@@ -1019,7 +1044,7 @@ void main() {
     expect(find.text('Lihat Detail Tiket'), findsOneWidget);
     repo.logout();
 
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     PhotoPickerHelper.testPickedResult = (sourceName) async => PhotoSourceResult(
           path: 'assets/images/sample_report.jpg',
           paths: const ['assets/images/sample_report.jpg'],
@@ -1039,7 +1064,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Simpan Pembaruan Status ke Selesai'));
     await tester.pumpAndSettle();
-    expect(r1.proofPhotos, ['assets/images/sample_report.jpg']);
+    expect(repo.findReportById(r1.id)!.proofPhotos, ['assets/images/sample_report.jpg']);
     expect(find.text('Perbarui Status'), findsNothing);
     expect(find.text('Lihat Detail (Menunggu Konfirmasi)'), findsOneWidget);
 
@@ -1059,7 +1084,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: CreateReportScreen(repository: repo)));
     await tester.pumpAndSettle();
     repo.logout();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     repo.addBuilding('Gedung Inovasi Baru');
     repo.logout();
     await repo.login('2411001', '2411001');
@@ -1104,13 +1129,29 @@ void main() {
 
     final server = FakeServer()..realtime = true;
     final repo = fakeRepository(server);
-    await repo.login('112233', '123456');
-    expect(await repo.addStudent(name: 'Budi', nim: '2411002', prodi: 'S1 Informatika'), isTrue);
+    expect(
+      await repo.signUpStudent(
+        name: 'Budi',
+        nim: '2411002',
+        prodi: 'S1 Informatika',
+        email: 'budi@students.universitasmulia.ac.id',
+        phone: '081233445566',
+        password: 'passwordBudi',
+      ),
+      isNull,
+    );
+    expect(
+      await repo.verifyStudentSignupOtp(
+        email: 'budi@students.universitasmulia.ac.id',
+        token: '123456',
+      ),
+      isNull,
+    );
     repo.logout();
 
     // HP kedua: admin tetap login dan menerima perubahan lewat Realtime
     final adminDevice = fakeRepository(server);
-    await adminDevice.login('112233', '123456');
+    await adminDevice.login('admin', '123456');
 
     // 1. Ingat login tidak menyimpan password plaintext di SharedPreferences
     await repo.login('2411001', '2411001', rememberLogin: true);
@@ -1146,7 +1187,7 @@ void main() {
     repo.logout();
 
     // 3. Login Admin di MainPortalScreen -> tidak ada banner pop-up mengambang di dalam app
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     await tester.pumpWidget(MaterialApp(home: MainPortalScreen(repository: repo)));
     await tester.pumpAndSettle();
     expect(find.text('Lihat'), findsNothing);
@@ -1178,7 +1219,7 @@ void main() {
       isFalse,
     );
     repo.logout();
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     expect(
       repo.updateReportStatus(
         reportId: report.id,
@@ -1196,7 +1237,7 @@ void main() {
     repo.logout();
 
     // 4. Mahasiswa B (bukan pelapor) TIDAK melihat notif & TIDAK bisa menutup tiket Mahasiswa A
-    await repo.login('2411002', '2411002');
+    await repo.login('2411002', 'passwordBudi');
     expect(repo.notifications, isEmpty);
     expect(
       repo.completeReportByStudent(reportId: report.id, rating: 1, comment: 'IDOR'),
@@ -1392,7 +1433,7 @@ void main() {
       photos: ['assets/images/sample_report.jpg'],
     );
     repo.logout();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
 
     PhotoPickerHelper.testPickedResult = (sourceName) async => PhotoSourceResult(
           path: 'assets/images/sample_report.jpg',
@@ -1419,18 +1460,18 @@ void main() {
     await tester.tap(saveDiprosesBtn);
     await tester.pumpAndSettle();
     expect(find.text('Catatan tindak lanjut wajib diisi'), findsOneWidget);
-    expect(r1.status, ReportStatus.dilaporkan);
+    expect(repo.findReportById(r1.id)!.status, ReportStatus.dilaporkan);
 
     await tester.enterText(find.byType(TextFormField).last, 'Laporan valid, diteruskan ke teknisi.');
     await tester.ensureVisible(saveDiprosesBtn);
     await tester.pumpAndSettle();
     await tester.tap(saveDiprosesBtn);
     await tester.pumpAndSettle();
-    expect(r1.status, ReportStatus.diproses);
+    expect(repo.findReportById(r1.id)!.status, ReportStatus.diproses);
     repo.logout();
 
     // 2. Uji Teknisi klaim + transisi Diperbaiki pada r1 (wajib nama teknisi, catatan & foto)
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: ReportDetailScreen(reportId: r1.id, repository: repo)));
     await tester.pumpAndSettle();
     final claimDetailBtn = find.text('Ambil Tugas & Tentukan Teknisi');
@@ -1458,7 +1499,7 @@ void main() {
     await tester.tap(saveDiperbaikiBtn);
     await tester.pumpAndSettle();
     expect(find.text('Foto bukti wajib dilampirkan'), findsOneWidget);
-    expect(r1.status, ReportStatus.diproses);
+    expect(repo.findReportById(r1.id)!.status, ReportStatus.diproses);
 
     final pickBtn2 = find.widgetWithText(ElevatedButton, 'Pilih Foto');
     await tester.ensureVisible(pickBtn2);
@@ -1471,7 +1512,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(saveDiperbaikiBtn);
     await tester.pumpAndSettle();
-    expect(r1.status, ReportStatus.diperbaiki);
+    expect(repo.findReportById(r1.id)!.status, ReportStatus.diperbaiki);
 
     // 3. Uji Teknisi transisi Selesai pada r1 (tidak bisa kembali ke Diproses, foto TIDAK terisi otomatis)
     await tester.ensureVisible(techUpdateBtn);
@@ -1489,7 +1530,7 @@ void main() {
     await tester.tap(saveSelesaiBtn);
     await tester.pumpAndSettle();
     expect(find.text('Foto bukti wajib dilampirkan'), findsOneWidget);
-    expect(r1.status, ReportStatus.diperbaiki);
+    expect(repo.findReportById(r1.id)!.status, ReportStatus.diperbaiki);
 
     final pickBtn3 = find.widgetWithText(ElevatedButton, 'Pilih Foto');
     await tester.ensureVisible(pickBtn3);
@@ -1502,11 +1543,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(saveSelesaiBtn);
     await tester.pumpAndSettle();
-    expect(r1.status, ReportStatus.selesai);
+    expect(repo.findReportById(r1.id)!.status, ReportStatus.selesai);
     repo.logout();
 
     // 4. Uji Admin transisi Ditolak pada r2 (wajib alasan penolakan, TANPA melampirkan foto)
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: ReportDetailScreen(reportId: r2.id, repository: repo)));
     await tester.pumpAndSettle();
     await tester.ensureVisible(adminUpdateBtn);
@@ -1522,15 +1563,15 @@ void main() {
     await tester.tap(saveDitolakBtn);
     await tester.pumpAndSettle();
     expect(find.text('Catatan tindak lanjut wajib diisi'), findsOneWidget);
-    expect(r2.status, ReportStatus.dilaporkan);
+    expect(repo.findReportById(r2.id)!.status, ReportStatus.dilaporkan);
 
     await tester.enterText(find.byType(TextFormField).last, 'Inventaris milik organisasi eksternal.');
     await tester.ensureVisible(saveDitolakBtn);
     await tester.pumpAndSettle();
     await tester.tap(saveDitolakBtn);
     await tester.pumpAndSettle();
-    expect(r2.status, ReportStatus.ditolak);
-    expect(r2.proofPhotos, isEmpty);
+    expect(repo.findReportById(r2.id)!.status, ReportStatus.ditolak);
+    expect(repo.findReportById(r2.id)!.proofPhotos, isEmpty);
   });
 
   testWidgets('Stage 4/4 student confirmation gates true completion and supports reopen', (WidgetTester tester) async {
@@ -1547,7 +1588,7 @@ void main() {
     );
     repo.logout();
 
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     repo.updateReportStatus(
       reportId: report.id,
       nextStatus: ReportStatus.diproses,
@@ -1555,7 +1596,7 @@ void main() {
     );
     repo.logout();
 
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     repo.updateReportStatus(
       reportId: report.id,
       nextStatus: ReportStatus.diperbaiki,
@@ -1574,7 +1615,7 @@ void main() {
     repo.logout();
 
     // Teknisi menandai Selesai (tahap 4/4), namun mahasiswa belum konfirmasi
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     repo.updateReportStatus(
       reportId: report.id,
       nextStatus: ReportStatus.selesai,
@@ -1593,7 +1634,7 @@ void main() {
         key: UniqueKey(),
         home: Scaffold(
           body: ReportTicketCard(
-            report: report,
+            report: repo.findReportById(report.id)!,
             categoryIcon: Icons.ac_unit,
             categoryColor: const Color(0xFF0284C7),
             timeLabel: '30/11/2026',
@@ -1639,11 +1680,11 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, 'Setelah dinyalakan 10 menit masih menetes.');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Ajukan Reopen'));
     await tester.pumpAndSettle();
-    expect(report.status, ReportStatus.diproses);
+    expect(repo.findReportById(report.id)!.status, ReportStatus.diproses);
     repo.logout();
 
     // Teknisi menandai Selesai (4/4) lagi -> harus bertahap Diperbaiki lalu Selesai -> mahasiswa Konfirmasi Selesai
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     repo.updateReportStatus(
       reportId: report.id,
       nextStatus: ReportStatus.diperbaiki,
@@ -1677,8 +1718,9 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Konfirmasi Selesai').last);
     await tester.pumpAndSettle();
 
-    expect(report.status, ReportStatus.selesai);
-    expect(report.resolvedAt, isNotNull);
+    final confirmedReport = repo.findReportById(report.id)!;
+    expect(confirmedReport.status, ReportStatus.selesai);
+    expect(confirmedReport.resolvedAt, isNotNull);
     expect(repo.completedReports, 1);
     expect(repo.activeReports, 0);
 
@@ -1687,7 +1729,7 @@ void main() {
         key: UniqueKey(),
         home: Scaffold(
           body: ReportTicketCard(
-            report: report,
+            report: confirmedReport,
             categoryIcon: Icons.ac_unit,
             categoryColor: const Color(0xFF0284C7),
             timeLabel: '30/11/2026',
@@ -1705,14 +1747,14 @@ void main() {
     expect(find.text('Tuntas'), findsOneWidget);
   });
 
-  testWidgets('Teknisi default account 445566/123456 logs in to 3-tab portal (Laporan, Statistik, Akun)', (WidgetTester tester) async {
+  testWidgets('Teknisi default account teknisi1/123456 logs in to 3-tab portal (Laporan, Statistik, Akun)', (WidgetTester tester) async {
     await tester.pumpWidget(TechnoCareApp(repository: fakeRepository()));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'NIM'), '445566');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), '123456');
+    await tester.enterText(find.byKey(const Key('login_identifier_field')), 'teknisi1');
+    await tester.enterText(find.byKey(const Key('login_password_field')), '123456');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Login'));
+    await tester.tap(find.byKey(const Key('login_submit_button')));
     await tester.pumpAndSettle();
 
     expect(find.text('Teknisi Sarpras'), findsWidgets);
@@ -1729,12 +1771,12 @@ void main() {
     await tester.tap(find.text('Akun'));
     await tester.pumpAndSettle();
     expect(find.text('Teknisi Sarpras UM'), findsOneWidget);
-    expect(find.text('ID Teknisi: 445566'), findsOneWidget);
+    expect(find.text('Username: teknisi1'), findsOneWidget);
   });
 
   testWidgets('Admin Akun tab combines Mahasiswa and Teknisi management with segmented switcher', (WidgetTester tester) async {
     final repo = fakeRepository();
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
 
     await tester.pumpWidget(MaterialApp(home: MainPortalScreen(repository: repo)));
     await tester.pumpAndSettle();
@@ -1749,21 +1791,23 @@ void main() {
     await tester.tap(find.text('Teknisi (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Total: 1 Teknisi'), findsOneWidget);
-    expect(find.text('ID: 445566'), findsOneWidget);
+    expect(find.text('Username: teknisi1'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Tambah Teknisi'));
     await tester.pumpAndSettle();
     expect(find.text('Bidang Keahlian'), findsNothing);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Nama Lengkap'), 'Hendra Saputra');
-    await tester.enterText(find.widgetWithText(TextFormField, 'ID / NIP Teknisi'), '556677');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nama Teknisi'), 'Hendra Saputra');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Username Teknisi'), 'teknisi2');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'TeknisiBaru26');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Tambah Teknisi'));
     await tester.pumpAndSettle();
 
     expect(find.text('Teknisi (2)'), findsOneWidget);
     expect(find.text('Hendra Saputra'), findsOneWidget);
+    expect(find.text('Username: teknisi2'), findsOneWidget);
 
     repo.logout();
-    expect(await repo.login('556677', '556677'), isTrue);
+    expect(await repo.login('teknisi2', 'TeknisiBaru26'), isTrue);
   });
 
   testWidgets('Three-role workflow: Admin forwards 2/4 without technician name, Teknisi claims with mandatory name and advances directly to 4/4', (WidgetTester tester) async {
@@ -1781,7 +1825,7 @@ void main() {
     repo.logout();
 
     // 1. Admin meneruskan Dilaporkan -> Diproses tanpa mengisi nama teknisi maupun foto
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     await tester.pumpWidget(MaterialApp(home: AdminDashboardScreen(repository: repo)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Perbarui Status').first);
@@ -1794,8 +1838,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(saveDiproses);
     await tester.pumpAndSettle();
-    expect(report.status, ReportStatus.diproses);
-    expect(report.assignedTechnician, isNull);
+    expect(repo.findReportById(report.id)!.status, ReportStatus.diproses);
+    expect(repo.findReportById(report.id)!.assignedTechnician, isNull);
     expect(find.text('Perbarui Status'), findsNothing);
     expect(find.text('Lihat Detail Tiket (Menunggu Teknisi)'), findsOneWidget);
     repo.logout();
@@ -1806,7 +1850,7 @@ void main() {
           paths: const ['assets/images/sample_report.jpg'],
           sourceName: sourceName,
         );
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: MainPortalScreen(repository: repo)));
     await tester.pumpAndSettle();
 
@@ -1825,7 +1869,7 @@ void main() {
     await tester.tap(submitClaimBtn);
     await tester.pumpAndSettle();
     expect(find.text('Nama teknisi wajib diisi'), findsOneWidget);
-    expect(report.assignedTechnician, isNull);
+    expect(repo.findReportById(report.id)!.assignedTechnician, isNull);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Masukkan nama teknisi...'), 'Mas Hendra');
     await tester.enterText(find.byType(TextFormField).last, 'Sedang pengecekan panel MCB lantai 1.');
@@ -1833,8 +1877,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(submitClaimBtn);
     await tester.pumpAndSettle();
-    expect(report.assignedTechnician, 'Mas Hendra');
-    expect(report.status, ReportStatus.diproses);
+    expect(repo.findReportById(report.id)!.assignedTechnician, 'Mas Hendra');
+    expect(repo.findReportById(report.id)!.status, ReportStatus.diproses);
 
     // 3. Teknisi tidak bisa skip ke Selesai dan harus bertahap Diproses -> Diperbaiki -> Selesai
     await tester.pump(const Duration(seconds: 4));
@@ -1860,7 +1904,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(saveDiperbaiki);
     await tester.pumpAndSettle();
-    expect(report.status, ReportStatus.diperbaiki);
+    expect(repo.findReportById(report.id)!.status, ReportStatus.diperbaiki);
 
     // 4. Dari Diperbaiki tidak bisa kembali ke Diproses; lanjut bertahap ke 4/4 Selesai
     await tester.pump(const Duration(seconds: 4));
@@ -1886,7 +1930,188 @@ void main() {
     await tester.tap(saveSelesai);
     await tester.pumpAndSettle();
 
-    expect(report.status, ReportStatus.selesai);
-    expect(report.isWaitingStudentConfirmation, isTrue);
+    expect(repo.findReportById(report.id)!.status, ReportStatus.selesai);
+    expect(repo.findReportById(report.id)!.isWaitingStudentConfirmation, isTrue);
+  });
+
+  testWidgets('Student Sign Up enforces @students.universitasmulia.ac.id, verifies Email OTP, and supports Email or NIM login', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2.0;
+
+    final server = FakeServer();
+    final repo = fakeRepository(server);
+    await tester.pumpWidget(TechnoCareApp(repository: repo));
+    await tester.pumpAndSettle();
+
+    // Pindah ke tab Sign Up
+    await tester.tap(find.byKey(const Key('auth_tab_signup')));
+    await tester.pumpAndSettle();
+
+    // 1. Coba daftar pakai Gmail -> ditolak validator domain kampus
+    await tester.enterText(find.byKey(const Key('signup_name_field')), 'Dewi Lestari');
+    await tester.enterText(find.byKey(const Key('signup_nim_field')), '2411088');
+    await tester.enterText(find.byKey(const Key('signup_email_field')), 'dewi@gmail.com');
+    await tester.enterText(find.byKey(const Key('signup_phone_field')), '081299887766');
+    await tester.enterText(find.byKey(const Key('signup_password_field')), 'Rahasia123');
+    await tester.enterText(find.byKey(const Key('signup_confirm_password_field')), 'Rahasia123');
+
+    final signUpBtn = find.byKey(const Key('signup_submit_button'));
+    await tester.ensureVisible(signUpBtn);
+    await tester.tap(signUpBtn);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('@students.universitasmulia.ac.id'), findsWidgets);
+    expect(find.text('Verifikasi Email Kampus'), findsNothing);
+
+    // 2. Ganti ke email kampus resmi dan kirim OTP
+    await tester.enterText(
+      find.byKey(const Key('signup_email_field')),
+      'dewi@students.universitasmulia.ac.id',
+    );
+    await tester.ensureVisible(signUpBtn);
+    await tester.tap(signUpBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verifikasi Email Kampus'), findsOneWidget);
+    expect(server.pendingOtpByEmail['dewi@students.universitasmulia.ac.id'], '123456');
+
+    // 3. OTP salah ditolak
+    await tester.enterText(find.byKey(const Key('otp_code_field')), '000000');
+    await tester.tap(find.byKey(const Key('otp_verify_button')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kode OTP salah'), findsOneWidget);
+
+    // 4. OTP benar -> langsung masuk ke Beranda Mahasiswa
+    await tester.enterText(find.byKey(const Key('otp_code_field')), '123456');
+    await tester.tap(find.byKey(const Key('otp_verify_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dewi Lestari'), findsOneWidget);
+
+    // 5. Logout -> login ulang dengan Email kampus & dengan NIM
+    repo.logout();
+    await tester.pumpAndSettle();
+    expect(
+      await repo.loginDetailed('dewi@gmail.com', 'Rahasia123'),
+      LoginStatus.invalidDomain,
+    );
+    expect(
+      await repo.login('dewi@students.universitasmulia.ac.id', 'Rahasia123'),
+      isTrue,
+    );
+    expect(repo.currentUser?.phone, '081299887766');
+    repo.logout();
+    expect(await repo.login('2411088', 'Rahasia123'), isTrue);
+
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  });
+
+  testWidgets('Forgot Password sends reset link to campus email and ResetPasswordScreen updates password', (WidgetTester tester) async {
+    final server = FakeServer();
+    final repo = fakeRepository(server);
+    await tester.pumpWidget(TechnoCareApp(repository: repo));
+    await tester.pumpAndSettle();
+
+    // 1. Buka Lupa Password
+    await tester.tap(find.byKey(const Key('forgot_password_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lupa Password'), findsOneWidget);
+
+    // 2. Email non-kampus ditolak
+    await tester.enterText(find.byKey(const Key('forgot_email_field')), 'farid@gmail.com');
+    await tester.tap(find.byKey(const Key('forgot_submit_button')));
+    await tester.pumpAndSettle();
+    expect(server.sentResetEmails, isEmpty);
+
+    // 3. Email kampus resmi berhasil mengirim link reset
+    await tester.enterText(
+      find.byKey(const Key('forgot_email_field')),
+      'farid@students.universitasmulia.ac.id',
+    );
+    await tester.tap(find.byKey(const Key('forgot_submit_button')));
+    await tester.pumpAndSettle();
+    expect(server.sentResetEmails, contains('farid@students.universitasmulia.ac.id'));
+    expect(find.textContaining('Link reset password telah dikirim'), findsWidgets);
+
+    // 4. Simulasi klik link reset dari email -> layar Buat Password Baru muncul
+    server.triggerPasswordRecovery('u_farid');
+    await tester.pumpAndSettle();
+    expect(find.text('Buat Password Baru'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('recovery_new_password_field')), 'BaruMulia2026');
+    await tester.enterText(find.byKey(const Key('recovery_confirm_password_field')), 'BaruMulia2026');
+    await tester.tap(find.byKey(const Key('recovery_save_button')));
+    await tester.pumpAndSettle();
+
+    // 5. Kembali ke login dan password baru berfungsi
+    expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
+    expect(await repo.login('farid@students.universitasmulia.ac.id', 'BaruMulia2026'), isTrue);
+  });
+
+  testWidgets('ProfileScreen supports student Edit Data Diri, hardened Ubah Password sheet, Panduan Pelaporan, and Tentang Aplikasi', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2.0;
+
+    final server = FakeServer();
+    final repo = fakeRepository(server);
+    await repo.login('2411001', '2411001');
+
+    await tester.pumpWidget(MaterialApp(home: ProfileScreen(repository: repo)));
+    await tester.pumpAndSettle();
+
+    // 1. Mahasiswa melihat status Email Terverifikasi, Edit Data Diri, Ubah Password, Panduan, dan Tentang Aplikasi
+    expect(find.text('Email Terverifikasi'), findsOneWidget);
+    expect(find.byKey(const Key('profile_edit_data_item')), findsOneWidget);
+    expect(find.byKey(const Key('profile_change_password_item')), findsOneWidget);
+    expect(find.byKey(const Key('profile_guide_item')), findsOneWidget);
+    expect(find.byKey(const Key('profile_about_item')), findsOneWidget);
+
+    // 2. Edit Data Diri mahasiswa (No. HP & Prodi)
+    await tester.tap(find.byKey(const Key('profile_edit_data_item')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('profile_edit_phone_field')), '081355667788');
+    await tester.tap(find.byKey(const Key('profile_save_data_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Telp: 081355667788'), findsOneWidget);
+    expect(server.users.firstWhere((u) => u.id == 'u_farid').phone, '081355667788');
+
+    // 3. Ubah Password sheet: menolak password baru yang sama dengan password lama, lalu sukses dengan password baru
+    await tester.tap(find.byKey(const Key('profile_change_password_item')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('profile_old_password_field')), '2411001');
+    await tester.enterText(find.byKey(const Key('profile_new_password_field')), '2411001');
+    await tester.enterText(find.byKey(const Key('profile_confirm_password_field')), '2411001');
+    await tester.tap(find.byKey(const Key('profile_save_password_button')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('harus berbeda dari password saat ini'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('profile_new_password_field')), 'MuliaAman26');
+    await tester.enterText(find.byKey(const Key('profile_confirm_password_field')), 'MuliaAman26');
+    await tester.tap(find.byKey(const Key('profile_save_password_button')));
+    await tester.pumpAndSettle();
+    expect(server.passwords['2411001'], 'MuliaAman26');
+
+    // 4. Dialog Tentang Aplikasi
+    final aboutItem = find.byKey(const Key('profile_about_item'));
+    await tester.ensureVisible(aboutItem);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(aboutItem);
+    await tester.pumpAndSettle();
+    expect(find.text('Versi 1.0.0'), findsOneWidget);
+    expect(find.text('Sarana & Prasarana Universitas Mulia'), findsOneWidget);
+    await tester.tap(find.text('Tutup'));
+    await tester.pumpAndSettle();
+
+    // 5. Role Admin tidak menampilkan Edit Data Diri maupun Panduan Pelaporan
+    repo.logout();
+    await repo.login('admin', '123456');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('profile_edit_data_item')), findsNothing);
+    expect(find.byKey(const Key('profile_guide_item')), findsNothing);
+    expect(find.byKey(const Key('profile_change_password_item')), findsOneWidget);
+    expect(find.byKey(const Key('profile_about_item')), findsOneWidget);
+
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
   });
 }

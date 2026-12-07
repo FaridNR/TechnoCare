@@ -12,11 +12,13 @@ import 'report_detail_screen.dart';
 class StudentHomeScreen extends StatelessWidget {
   final FacilityRepository repository;
   final ValueChanged<int> onNavigateToTab;
+  final VoidCallback? onOpenCampusTransparency;
 
   const StudentHomeScreen({
     super.key,
     required this.repository,
     required this.onNavigateToTab,
+    this.onOpenCampusTransparency,
   });
 
   @override
@@ -35,7 +37,7 @@ class StudentHomeScreen extends StatelessWidget {
 
         final campusProcessing = reports.where((r) => r.status == ReportStatus.diproses).length;
         final campusRepaired = reports.where((r) => r.status == ReportStatus.diperbaiki).length;
-        final campusFinished = reports.where((r) => r.isTrulyCompleted).length;
+        final campusFinished = reports.where((r) => r.status == ReportStatus.selesai).length;
 
         return CampusBackground(
           child: SingleChildScrollView(
@@ -208,8 +210,9 @@ class StudentHomeScreen extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 11, color: Color(0xFF78350F), height: 1.3),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 6),
                             InkWell(
+                              borderRadius: BorderRadius.circular(8),
                               onTap: () {
                                 Navigator.push(
                                   context,
@@ -221,14 +224,20 @@ class StudentHomeScreen extends StatelessWidget {
                                   ),
                                 );
                               },
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6),
-                                child: Text(
-                                  'Konfirmasi & Nilai Sekarang',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF92400E),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 44),
+                                child: const Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Text(
+                                      'Konfirmasi & Nilai Sekarang',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -303,7 +312,7 @@ class StudentHomeScreen extends StatelessWidget {
                   const SizedBox(width: 8),
                   _buildStatTile(
                     label: 'Selesai',
-                    count: myReports.where((r) => r.isTrulyCompleted).length,
+                    count: myReports.where((r) => r.status == ReportStatus.selesai).length,
                     color: ReportStatus.selesai.color,
                     bg: ReportStatus.selesai.containerColor,
                     onTap: () => onNavigateToTab(1),
@@ -327,7 +336,7 @@ class StudentHomeScreen extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => onNavigateToTab(1),
+                    onPressed: onOpenCampusTransparency ?? () => onNavigateToTab(1),
                     style: TextButton.styleFrom(
                       foregroundColor: AppTheme.primaryDark,
                       visualDensity: VisualDensity.compact,
@@ -385,7 +394,7 @@ class StudentHomeScreen extends StatelessWidget {
                           count: campusProcessing,
                           color: ReportStatus.diproses.color,
                           bg: ReportStatus.diproses.containerColor,
-                          onTap: () => onNavigateToTab(1),
+                          onTap: onOpenCampusTransparency ?? () => onNavigateToTab(1),
                         ),
                         const SizedBox(width: 8),
                         _buildStatTile(
@@ -393,7 +402,7 @@ class StudentHomeScreen extends StatelessWidget {
                           count: campusRepaired,
                           color: ReportStatus.diperbaiki.color,
                           bg: ReportStatus.diperbaiki.containerColor,
-                          onTap: () => onNavigateToTab(1),
+                          onTap: onOpenCampusTransparency ?? () => onNavigateToTab(1),
                         ),
                         const SizedBox(width: 8),
                         _buildStatTile(
@@ -401,7 +410,7 @@ class StudentHomeScreen extends StatelessWidget {
                           count: campusFinished,
                           color: ReportStatus.selesai.color,
                           bg: ReportStatus.selesai.containerColor,
-                          onTap: () => onNavigateToTab(1),
+                          onTap: onOpenCampusTransparency ?? () => onNavigateToTab(1),
                         ),
                       ],
                     ),
@@ -422,7 +431,7 @@ class StudentHomeScreen extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                         ),
-                        onPressed: () => onNavigateToTab(1),
+                        onPressed: onOpenCampusTransparency ?? () => onNavigateToTab(1),
                       ),
                     ),
                   ],
@@ -584,19 +593,43 @@ class StudentHomeScreen extends StatelessWidget {
 // Daftar Laporan Mahasiswa & Transparansi Kampus
 class StudentReportsListScreen extends StatefulWidget {
   final FacilityRepository repository;
+  final int preferredSubTab;
+  final int subTabVersion;
 
-  const StudentReportsListScreen({super.key, required this.repository});
+  const StudentReportsListScreen({
+    super.key,
+    required this.repository,
+    this.preferredSubTab = 0,
+    this.subTabVersion = 0,
+  });
 
   @override
   State<StudentReportsListScreen> createState() => _StudentReportsListScreenState();
 }
 
 class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
-  int _selectedTab = 0; // 0: Laporan Saya, 1: Semua Mahasiswa (Diproses, Diperbaiki, Selesai)
+  late int _selectedTab; // 0: Laporan Saya, 1: Semua Mahasiswa (Diproses, Diperbaiki, Selesai)
   ReportStatus? _filterStatus;
   String? _filterBuilding;
   String _searchQuery = '';
   final _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedTab = widget.preferredSubTab;
+  }
+
+  @override
+  void didUpdateWidget(covariant StudentReportsListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.subTabVersion != widget.subTabVersion) {
+      setState(() {
+        _selectedTab = widget.preferredSubTab;
+        _filterStatus = null;
+      });
+    }
+  }
 
   @override
   void dispose() {

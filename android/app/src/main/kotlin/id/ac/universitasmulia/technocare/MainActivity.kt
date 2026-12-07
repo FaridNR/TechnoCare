@@ -1,4 +1,4 @@
-package id.ac.universitasmulia.technocare.techno_care
+package id.ac.universitasmulia.technocare
 
 import android.Manifest
 import android.app.Notification
@@ -89,3 +89,4 @@ class MainActivity : FlutterActivity() {
         manager.notify(id, notification)
     }
 }
+

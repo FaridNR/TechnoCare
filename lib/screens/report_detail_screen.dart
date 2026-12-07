@@ -311,6 +311,7 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
                                   context,
                                   title: 'Ganti Foto Bukti',
                                   subtitle: 'Ambil dari kamera atau pilih dari galeri',
+                                  allowMultiple: false,
                                 );
                                 if (res != null && mounted) {
                                   setState(() {
@@ -346,6 +347,7 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
                                   context,
                                   title: 'Foto Bukti Lapangan',
                                   subtitle: 'Ambil foto dari kamera atau pilih file galeri',
+                                  allowMultiple: false,
                                 );
                                 if (res != null && mounted) {
                                   setState(() {
@@ -421,7 +423,7 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
                   final noteToSave = _noteController.text.trim();
                   final updatedStatus = _selectedStatus;
 
-                  widget.repository.updateReportStatus(
+                  final ok = widget.repository.updateReportStatus(
                     reportId: report.id,
                     nextStatus: updatedStatus,
                     note: noteToSave,
@@ -433,16 +435,28 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
                     Navigator.pop(context);
                   }
 
-                  widget.onUpdated?.call(updatedStatus);
-
                   widget.messenger.removeCurrentSnackBar();
-                  widget.messenger.showSnackBar(
-                    SnackBar(
-                      backgroundColor: AppTheme.primary,
-                      content: Text('Status tiket ${report.code} berhasil diperbarui ke ${updatedStatus.label}!'),
-                      duration: const Duration(seconds: 3),
-                    ),
-                  );
+                  if (ok) {
+                    widget.onUpdated?.call(updatedStatus);
+                    widget.messenger.showSnackBar(
+                      SnackBar(
+                        backgroundColor: AppTheme.primary,
+                        content: Text('Status tiket ${report.code} berhasil diperbarui ke ${updatedStatus.label}!'),
+                        duration: const Duration(seconds: 3),
+                      ),
+                    );
+                  } else {
+                    widget.messenger.showSnackBar(
+                      SnackBar(
+                        backgroundColor: AppTheme.urgentRed,
+                        content: Text(
+                          widget.repository.lastDbError ??
+                              'Status tiket ${report.code} tidak dapat diperbarui. Tarik layar untuk memuat ulang.',
+                        ),
+                        duration: const Duration(seconds: 3),
+                      ),
+                    );
+                  }
                 },
                 child: Text(
                   'Simpan Pembaruan Status ke ${_selectedStatus.label}',
@@ -482,16 +496,20 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
 
   void _showStudentRatingDialog(FacilityReport report) {
     int rating = report.rating ?? 5;
-    final commentController = TextEditingController(text: report.ratingComment ?? '');
     final formKey = GlobalKey<FormState>();
     final isAlreadyConfirmed = report.isStudentConfirmed;
 
     showDialog<void>(
       context: context,
       builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
+        return DialogControllerScope(
+          initialTexts: [report.ratingComment ?? ''],
+          builder: (_, controllers) {
+            final commentController = controllers[0];
+            return StatefulBuilder(
+              builder: (context, setDialogState) {
+                return AlertDialog(
+              insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               title: Text(
                 isAlreadyConfirmed
@@ -518,17 +536,20 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                       ),
                       const SizedBox(height: 8),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: List.generate(5, (index) {
                           final starValue = index + 1;
-                          return IconButton(
-                            tooltip: 'Beri $starValue bintang',
-                            iconSize: 32,
-                            icon: Icon(
-                              starValue <= rating ? Icons.star : Icons.star_border,
-                              color: AppTheme.accent,
+                          return Expanded(
+                            child: IconButton(
+                              tooltip: 'Beri $starValue bintang',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                              iconSize: 28,
+                              icon: Icon(
+                                starValue <= rating ? Icons.star : Icons.star_border,
+                                color: AppTheme.accent,
+                              ),
+                              onPressed: () => setDialogState(() => rating = starValue),
                             ),
-                            onPressed: () => setDialogState(() => rating = starValue),
                           );
                         }),
                       ),
@@ -564,31 +585,36 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     if (!formKey.currentState!.validate()) return;
                     final commentText = commentController.text.trim();
 
-                    if (isAlreadyConfirmed) {
-                      widget.repository.rateReportByStudent(
-                        reportId: report.id,
-                        rating: rating,
-                        comment: commentText,
-                      );
-                    } else {
-                      widget.repository.completeReportByStudent(
-                        reportId: report.id,
-                        rating: rating,
-                        comment: commentText,
-                      );
-                    }
+                    final ok = isAlreadyConfirmed
+                        ? widget.repository.rateReportByStudent(
+                            reportId: report.id,
+                            rating: rating,
+                            comment: commentText,
+                          )
+                        : widget.repository.completeReportByStudent(
+                            reportId: report.id,
+                            rating: rating,
+                            comment: commentText,
+                          );
                     if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(isAlreadyConfirmed
-                            ? 'Terima kasih! Ulasan kepuasan kamu berhasil disimpan.'
-                            : 'Terima kasih! Laporan telah dikonfirmasi tuntas.'),
+                        backgroundColor: ok ? AppTheme.primary : AppTheme.urgentRed,
+                        content: Text(
+                          ok
+                              ? (isAlreadyConfirmed
+                                  ? 'Terima kasih! Ulasan kepuasan kamu berhasil disimpan.'
+                                  : 'Terima kasih! Laporan telah dikonfirmasi tuntas.')
+                              : 'Gagal menyimpan ulasan. Periksa status laporan lalu coba lagi.',
+                        ),
                       ),
                     );
                   },
                   child: Text(isAlreadyConfirmed ? 'Simpan Ulasan' : 'Konfirmasi Selesai'),
                 ),
               ],
+            );
+              },
             );
           },
         );
@@ -597,13 +623,16 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   }
 
   void _showStudentReopenDialog(FacilityReport report) {
-    final reasonController = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
     showDialog<void>(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
+        return DialogControllerScope(
+          initialTexts: const [''],
+          builder: (_, controllers) {
+            final reasonController = controllers[0];
+            return AlertDialog(
           title: const Text('Buka Kembali Laporan (Reopen)'),
           content: Form(
             key: formKey,
@@ -642,14 +671,19 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accent),
               onPressed: () {
                 if (formKey.currentState!.validate()) {
-                  widget.repository.reopenReportByStudent(
+                  final ok = widget.repository.reopenReportByStudent(
                     reportId: report.id,
                     reason: reasonController.text.trim(),
                   );
                   if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Laporan dibuka kembali dan diteruskan ke tim sarpras.'),
+                    SnackBar(
+                      backgroundColor: ok ? AppTheme.primary : AppTheme.urgentRed,
+                      content: Text(
+                        ok
+                            ? 'Laporan dibuka kembali dan diteruskan ke tim sarpras.'
+                            : 'Laporan tidak dapat dibuka kembali. Muat ulang untuk melihat status terbaru.',
+                      ),
                     ),
                   );
                 }
@@ -657,6 +691,8 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               child: const Text('Ajukan Reopen'),
             ),
           ],
+        );
+          },
         );
       },
     );
@@ -1004,6 +1040,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
                                 padding: const EdgeInsets.all(6),
@@ -1015,30 +1052,36 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Text(
-                                  report.proofPhotos.length > 1
-                                      ? 'Foto Bukti Selesai (${report.proofPhotos.length} Foto)'
-                                      : 'Foto Bukti Selesai Ditindaklanjuti',
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  'Terverifikasi Sarpras',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.primary,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      report.proofPhotos.length > 1
+                                          ? 'Foto Bukti Selesai (${report.proofPhotos.length} Foto)'
+                                          : 'Foto Bukti Selesai Ditindaklanjuti',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.primaryContainer,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Terverifikasi Sarpras',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1162,12 +1205,16 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                 );
                               }),
                               const SizedBox(width: 8),
-                              Text(
-                                '${report.rating}.0 / 5.0 (Rating Pelapor)',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                  color: AppTheme.textPrimary,
+                              Expanded(
+                                child: Text(
+                                  '${report.rating}.0 / 5.0 (Rating Pelapor)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: AppTheme.textPrimary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -1220,9 +1267,14 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              report.assignedTechnician != null && report.assignedTechnician!.trim().isNotEmpty
-                                  ? 'Mode Pemantauan Admin: Ditangani oleh ${report.assignedTechnician}.'
-                                  : 'Mode Pemantauan Admin: Diteruskan ke tim teknisi.',
+                              report.status == ReportStatus.ditolak
+                                  ? (report.isCancelledByStudent
+                                      ? 'Mode Pemantauan Admin: Dibatalkan oleh pelapor.'
+                                      : 'Mode Pemantauan Admin: Laporan ditolak Sarpras.')
+                                  : (report.assignedTechnician != null &&
+                                          report.assignedTechnician!.trim().isNotEmpty
+                                      ? 'Mode Pemantauan Admin: Ditangani oleh ${report.assignedTechnician}.'
+                                      : 'Mode Pemantauan Admin: Diteruskan ke tim teknisi.'),
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -1376,9 +1428,46 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                       icon: const Icon(Icons.delete_outline_rounded, size: 18),
                       label: const Text('Batalkan Laporan Ini', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                       onPressed: () {
-                        widget.repository.cancelReportByStudent(report.id);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Laporan berhasil dibatalkan.')),
+                        showDialog<void>(
+                          context: context,
+                          builder: (dialogCtx) => AlertDialog(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            title: const Text('Batalkan Laporan?'),
+                            content: Text(
+                              'Laporan ${report.code} akan dibatalkan permanen dan tidak diproses oleh tim sarpras. Lanjutkan?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () {
+                                  if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+                                },
+                                child: const Text('Batal'),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.urgentRed,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () {
+                                  if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+                                  final ok = widget.repository.cancelReportByStudent(report.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: ok ? AppTheme.primary : AppTheme.urgentRed,
+                                      content: Text(
+                                        ok
+                                            ? 'Laporan berhasil dibatalkan.'
+                                            : 'Laporan tidak dapat dibatalkan karena statusnya sudah berubah.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Ya, Batalkan'),
+                              ),
+                            ],
+                          ),
                         );
                       },
                     ),
@@ -1469,20 +1558,29 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      Text(
-                                        entry.status.label,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: entry.status.color,
+                                      Expanded(
+                                        child: Text(
+                                          entry.status.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                            color: entry.status.color,
+                                          ),
                                         ),
                                       ),
-                                      const Spacer(),
-                                      Text(
-                                        _formatTime(entry.timestamp),
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.textSecondary,
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          _formatTime(entry.timestamp),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.right,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textSecondary,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -1519,12 +1617,16 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                         children: [
                                           Icon(Icons.check_circle, size: 14, color: AppTheme.primary),
                                           SizedBox(width: 6),
-                                          Text(
-                                            'Foto Bukti Lapangan Terverifikasi',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppTheme.primary,
+                                          Flexible(
+                                            child: Text(
+                                              'Foto Bukti Lapangan Terverifikasi',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: AppTheme.primary,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -1589,7 +1691,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   String _formatTime(DateTime dt) {
     final now = DateTime.now();
     final diff = now.difference(dt);
-    if (diff.inMinutes < 60) {
+    if (diff.inMinutes < 1) {
+      return 'Baru saja';
+    } else if (diff.inMinutes < 60) {
       return '${diff.inMinutes}m yang lalu';
     } else if (diff.inHours < 24) {
       return '${diff.inHours}j yang lalu';

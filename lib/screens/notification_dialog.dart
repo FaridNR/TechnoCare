@@ -170,7 +170,9 @@ class NotificationSheet extends StatelessWidget {
   String _formatNotificationTime(DateTime dt) {
     final now = DateTime.now();
     final diff = now.difference(dt);
-    if (diff.inMinutes < 60) {
+    if (diff.inMinutes < 1) {
+      return 'Baru saja';
+    } else if (diff.inMinutes < 60) {
       return '${diff.inMinutes}m lalu';
     } else if (diff.inHours < 24) {
       return '${diff.inHours}j lalu';

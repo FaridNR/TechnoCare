@@ -17,7 +17,7 @@ class AdminStudentsScreen extends StatefulWidget {
 class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
-  int _selectedRoleTab = 0; // 0: Mahasiswa, 1: Teknisi
+  int _selectedRoleTab = 0; // 0: Mahasiswa (Read-Only), 1: Teknisi (Kelola)
 
   @override
   void dispose() {
@@ -25,235 +25,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     super.dispose();
   }
 
-  void _showAddOrEditStudentDialog([AppUser? existingStudent]) {
-    final isEdit = existingStudent != null;
-    final nameController = TextEditingController(text: existingStudent?.name ?? '');
-    final nimController = TextEditingController(text: existingStudent?.nim ?? '');
-    final prodiController = TextEditingController(text: existingStudent?.prodi ?? 'S1 Informatika');
-    final passwordController = TextEditingController();
-    bool obscurePassword = true;
-    bool isSaving = false;
-
-    final formKey = GlobalKey<FormState>();
-
-    final List<String> prodiList = [
-      'S1 Informatika',
-      'S1 Sistem Informasi',
-      'S1 Teknologi Informasi',
-      'S1 Desain Komunikasi Visual',
-      'S1 Manajemen',
-      'S1 Akuntansi',
-      'S1 Farmasi',
-      'S1 PG-PAUD',
-      'S1 Hukum',
-      'S1 Teknik Industri',
-      'S1 Teknik Sipil',
-      'S1 Teknologi Pangan dan Hasil Pertanian',
-    ];
-
-    final currentProdi = prodiController.text.trim();
-    if (currentProdi.isNotEmpty && !prodiList.contains(currentProdi)) {
-      prodiList.insert(0, currentProdi);
-    }
-    String selectedProdi = currentProdi.isNotEmpty ? currentProdi : prodiList.first;
-
-    showDialog(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: Text(isEdit ? 'Edit Data Mahasiswa' : 'Tambah Mahasiswa Baru'),
-              content: Form(
-                key: formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Nama Lengkap
-                      TextFormField(
-                        controller: nameController,
-                        maxLength: 80,
-                        decoration: const InputDecoration(
-                          labelText: 'Nama Lengkap',
-                          hintText: 'Contoh: Farid Noor Rahman',
-                          counterText: '',
-                        ),
-                        validator: (val) =>
-                            (val == null || val.trim().isEmpty) ? 'Nama wajib diisi' : null,
-                      ),
-                      const SizedBox(height: 12),
-
-                      // NIM Mahasiswa
-                      TextFormField(
-                        controller: nimController,
-                        enabled: !isEdit, // NIM tidak boleh diubah saat edit
-                        keyboardType: TextInputType.number,
-                        maxLength: 20,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: InputDecoration(
-                          labelText: 'NIM Mahasiswa',
-                          hintText: 'Contoh: 2411001',
-                          counterText: '',
-                          helperText: isEdit ? 'NIM tidak dapat diubah' : 'NIM akan menjadi password awal akun',
-                        ),
-                        validator: (val) {
-                          if (val == null || val.trim().isEmpty) {
-                            return 'NIM wajib diisi';
-                          }
-                          if (!isEdit && val.trim().length < 6) {
-                            return 'NIM minimal 6 digit karena dipakai sebagai password awal';
-                          }
-                          if (!isEdit && widget.repository.students.any((s) => s.nim == val.trim())) {
-                            return 'NIM ini sudah terdaftar';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Program Studi Dropdown
-                      const Text('Program Studi (Prodi)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      StyledDropdownFormField<String>(
-                        value: selectedProdi,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.school_outlined, size: 20, color: AppTheme.primaryDark),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        ),
-                        items: prodiList.map((p) {
-                          return AppDropdownItem(value: p, label: p);
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedProdi = val);
-                        },
-                      ),
-                      const SizedBox(height: 14),
-
-                      if (isEdit) ...[
-                        const Divider(height: 24),
-                        const Text(
-                          'Ubah Password (Lupa Password)',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Ketik password baru jika mahasiswa lupa password akunnya. Biarkan kosong jika tidak ingin mengubah.',
-                          style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
-                        ),
-                        const SizedBox(height: 8),
-                        TextFormField(
-                          controller: passwordController,
-                          obscureText: obscurePassword,
-                          decoration: InputDecoration(
-                            labelText: 'Password Baru (Opsional)',
-                            hintText: 'Minimal 6 karakter jika diisi',
-                            prefixIcon: const Icon(Icons.lock_reset_rounded, size: 20),
-                            suffixIcon: IconButton(
-                              tooltip: obscurePassword ? 'Tampilkan password' : 'Sembunyikan password',
-                              icon: Icon(obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20),
-                              onPressed: () => setDialogState(() => obscurePassword = !obscurePassword),
-                            ),
-                          ),
-                          validator: (val) {
-                            if (val != null && val.trim().isNotEmpty && val.trim().length < 6) {
-                              return 'Password baru minimal 6 karakter';
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
-
-                      if (!isEdit)
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.vpn_key_outlined, size: 16, color: AppTheme.primary),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Mahasiswa dapat langsung login dengan NIM (password awal: NIM).',
-                                  style: TextStyle(fontSize: 11, color: AppTheme.primary, fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
-                  },
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryDark),
-                  onPressed: isSaving ? null : () async {
-                    if (formKey.currentState!.validate()) {
-                      if (isEdit) {
-                        final newPass = passwordController.text.trim();
-                        widget.repository.updateStudent(
-                          id: existingStudent.id,
-                          name: nameController.text.trim(),
-                          prodi: selectedProdi,
-                          newPassword: newPass.isNotEmpty ? newPass : null,
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(newPass.isNotEmpty
-                                ? 'Data dan password baru ${nameController.text} berhasil disimpan!'
-                                : 'Data mahasiswa berhasil diperbarui.'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      } else {
-                        setDialogState(() => isSaving = true);
-                        final success = await widget.repository.addStudent(
-                          name: nameController.text.trim(),
-                          nim: nimController.text.trim(),
-                          prodi: selectedProdi,
-                        );
-                        if (!context.mounted || !dialogCtx.mounted) return;
-                        setDialogState(() => isSaving = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(success
-                                ? 'Mahasiswa ${nameController.text} berhasil ditambahkan!'
-                                : widget.repository.lastDbError ?? 'Mahasiswa gagal ditambahkan.'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                        if (!success) return;
-                      }
-                      if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
-                    }
-                  },
-                  child: Text(isEdit ? 'Simpan' : 'Tambah Mahasiswa'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
   void _showAddOrEditTechnicianDialog([AppUser? existingTech]) {
     final isEdit = existingTech != null;
-    final nameController = TextEditingController(text: existingTech?.name ?? '');
-    final idController = TextEditingController(text: existingTech?.username ?? '');
-    final passwordController = TextEditingController();
     bool obscurePassword = true;
     bool isSaving = false;
     final formKey = GlobalKey<FormState>();
@@ -261,9 +34,15 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
+        return DialogControllerScope(
+          initialTexts: [existingTech?.name ?? '', existingTech?.username ?? '', ''],
+          builder: (_, controllers) {
+            final nameController = controllers[0];
+            final usernameController = controllers[1];
+            final passwordController = controllers[2];
+            return StatefulBuilder(
+              builder: (context, setDialogState) {
+                return AlertDialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               title: Text(isEdit ? 'Edit Akun Teknisi' : 'Tambah Teknisi Baru'),
               content: Form(
@@ -277,44 +56,45 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                         controller: nameController,
                         maxLength: 80,
                         decoration: const InputDecoration(
-                          labelText: 'Nama Lengkap',
+                          labelText: 'Nama Teknisi',
                           hintText: 'Contoh: Hendra Saputra',
                           counterText: '',
                         ),
                         validator: (val) =>
-                            (val == null || val.trim().isEmpty) ? 'Nama wajib diisi' : null,
+                            (val == null || val.trim().isEmpty) ? 'Nama teknisi wajib diisi' : null,
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
-                        controller: idController,
+                        controller: usernameController,
                         enabled: !isEdit,
-                        keyboardType: TextInputType.number,
-                        maxLength: 20,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        keyboardType: TextInputType.text,
+                        maxLength: 32,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9._-]')),
+                        ],
                         decoration: InputDecoration(
-                          labelText: 'ID / NIP Teknisi',
-                          hintText: 'Contoh: 556677',
+                          labelText: 'Username Teknisi',
+                          hintText: 'Contoh: teknisi2',
                           counterText: '',
                           helperText: isEdit
-                              ? 'ID Teknisi tidak dapat diubah'
-                              : 'ID Teknisi akan menjadi password awal akun',
+                              ? 'Username teknisi tidak dapat diubah'
+                              : 'Huruf kecil atau angka tanpa spasi (mis. teknisi1, teknisi2)',
                         ),
                         validator: (val) {
                           if (val == null || val.trim().isEmpty) {
-                            return 'ID Teknisi wajib diisi';
+                            return 'Username teknisi wajib diisi';
                           }
-                          final trimmed = val.trim();
-                          if (!isEdit && trimmed.length < 6) {
-                            return 'ID minimal 6 digit karena dipakai sebagai password awal';
+                          final trimmed = val.trim().toLowerCase();
+                          if (!isEdit && trimmed.length < 3) {
+                            return 'Username minimal 3 karakter';
                           }
                           if (!isEdit &&
                               widget.repository.allUsers.any(
                                 (u) =>
-                                    u.username.toLowerCase() == trimmed.toLowerCase() ||
-                                    (u.nim != null &&
-                                        u.nim!.toLowerCase() == trimmed.toLowerCase()),
+                                    u.username.toLowerCase() == trimmed ||
+                                    (u.nim != null && u.nim!.toLowerCase() == trimmed),
                               )) {
-                            return 'ID Teknisi sudah terdaftar';
+                            return 'Username teknisi sudah terdaftar';
                           }
                           return null;
                         },
@@ -346,81 +126,106 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             return null;
                           },
                         ),
-                      ],
-                      if (!isEdit)
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(8),
+                      ] else ...[
+                        TextFormField(
+                          controller: passwordController,
+                          obscureText: obscurePassword,
+                          decoration: InputDecoration(
+                            labelText: 'Password',
+                            hintText: 'Minimal 6 karakter',
+                            prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                            suffixIcon: IconButton(
+                              tooltip: obscurePassword ? 'Tampilkan password' : 'Sembunyikan password',
+                              icon: Icon(obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20),
+                              onPressed: () => setDialogState(() => obscurePassword = !obscurePassword),
+                            ),
                           ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.vpn_key_outlined, size: 16, color: AppTheme.primary),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Teknisi dapat langsung login memakai ID Teknisi (password awal: ID Teknisi).',
-                                  style: TextStyle(fontSize: 11, color: AppTheme.primary, fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ],
-                          ),
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) {
+                              return 'Password wajib diisi';
+                            }
+                            if (val.trim().length < 6) {
+                              return 'Password minimal 6 karakter';
+                            }
+                            return null;
+                          },
                         ),
+                      ],
                     ],
                   ),
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () {
-                    if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
-                  },
+                  onPressed: isSaving
+                      ? null
+                      : () {
+                          if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+                        },
                   child: const Text('Batal'),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryDark),
-                  onPressed: isSaving ? null : () async {
-                    if (formKey.currentState!.validate()) {
-                      if (isEdit) {
-                        final newPass = passwordController.text.trim();
-                        widget.repository.updateTechnician(
-                          id: existingTech.id,
-                          name: nameController.text.trim(),
-                          newPassword: newPass.isNotEmpty ? newPass : null,
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(newPass.isNotEmpty
-                                ? 'Data dan password baru ${nameController.text} berhasil disimpan!'
-                                : 'Data teknisi berhasil diperbarui.'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      } else {
-                        setDialogState(() => isSaving = true);
-                        final success = await widget.repository.addTechnician(
-                          name: nameController.text.trim(),
-                          employeeId: idController.text.trim(),
-                        );
-                        if (!context.mounted || !dialogCtx.mounted) return;
-                        setDialogState(() => isSaving = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(success
-                                ? 'Teknisi ${nameController.text} berhasil ditambahkan!'
-                                : widget.repository.lastDbError ?? 'Teknisi gagal ditambahkan.'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                        if (!success) return;
-                      }
-                      if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
-                    }
-                  },
-                  child: Text(isEdit ? 'Simpan' : 'Tambah Teknisi'),
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          if (formKey.currentState!.validate()) {
+                            final savedName = nameController.text.trim();
+                            if (isEdit) {
+                              final newPass = passwordController.text.trim();
+                              final ok = widget.repository.updateTechnician(
+                                id: existingTech.id,
+                                name: savedName,
+                                newPassword: newPass.isNotEmpty ? newPass : null,
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: ok ? AppTheme.primary : AppTheme.urgentRed,
+                                  content: Text(
+                                    ok
+                                        ? (newPass.isNotEmpty
+                                            ? 'Data dan password baru $savedName berhasil disimpan!'
+                                            : 'Data teknisi berhasil diperbarui.')
+                                        : 'Gagal memperbarui data teknisi.',
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                              if (!ok) return;
+                            } else {
+                              widget.repository.clearDbError();
+                              setDialogState(() => isSaving = true);
+                              final success = await widget.repository.addTechnician(
+                                name: savedName,
+                                employeeId: usernameController.text.trim().toLowerCase(),
+                                initialPassword: passwordController.text.trim(),
+                              );
+                              if (!context.mounted || !dialogCtx.mounted) return;
+                              setDialogState(() => isSaving = false);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(success
+                                      ? 'Teknisi $savedName berhasil ditambahkan!'
+                                      : widget.repository.lastDbError ?? 'Teknisi gagal ditambahkan.'),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                              if (!success) return;
+                            }
+                            if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+                          }
+                        },
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Text(isEdit ? 'Simpan' : 'Tambah Teknisi'),
                 ),
               ],
+            );
+              },
             );
           },
         );
@@ -429,22 +234,26 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   }
 
   void _showChangePasswordDialog(AppUser account) {
-    final passController = TextEditingController();
+    if (!account.isTeknisi) return;
     bool obscure = true;
     final formKey = GlobalKey<FormState>();
-    final idLabel = account.isMahasiswa ? (account.nim ?? account.username) : account.username;
+    final idLabel = account.username;
 
     showDialog(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+      builder: (dialogCtx) => DialogControllerScope(
+        initialTexts: const [''],
+        builder: (_, controllers) {
+          final passController = controllers[0];
+          return StatefulBuilder(
+            builder: (ctx, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
+          title: const Row(
             children: [
-              const Icon(Icons.lock_reset_rounded, color: AppTheme.primaryDark),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text('Ganti Password', style: TextStyle(fontSize: 16)),
+              Icon(Icons.lock_reset_rounded, color: AppTheme.primaryDark),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text('Ganti Password Teknisi', style: TextStyle(fontSize: 16)),
               ),
             ],
           ),
@@ -456,13 +265,13 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${account.isMahasiswa ? "Mahasiswa" : "Teknisi"}: ${account.name} ($idLabel)',
+                    'Teknisi: ${account.name} ($idLabel)',
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    'Ganti password akun jika ${account.isMahasiswa ? "mahasiswa" : "teknisi"} lupa password.',
-                    style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                  const Text(
+                    'Ganti password akun jika teknisi lupa password.',
+                    style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                   ),
                   const SizedBox(height: 14),
                   TextFormField(
@@ -486,21 +295,6 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                         return 'Password minimal 6 karakter';
                       }
                       return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.primaryDark,
-                      side: const BorderSide(color: AppTheme.primary),
-                      minimumSize: const Size.fromHeight(44),
-                    ),
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: Text(
-                      account.isMahasiswa ? 'Reset ke NIM ($idLabel)' : 'Reset ke ID ($idLabel)',
-                    ),
-                    onPressed: () {
-                      passController.text = idLabel;
                     },
                   ),
                 ],
@@ -531,23 +325,25 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                   );
                 }
               },
-              child: const Text('Simpan Password'),
+                  child: const Text('Simpan Password'),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
   void _confirmDeleteAccount(AppUser account) {
-    final isStudent = account.isMahasiswa;
-    final idLabel = isStudent ? (account.nim ?? account.username) : account.username;
+    if (!account.isTeknisi) return;
+    final idLabel = account.username;
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: Text(isStudent ? 'Hapus Data Mahasiswa' : 'Hapus Akun Teknisi'),
+        title: const Text('Hapus Akun Teknisi'),
         content: Text(
-          'Hapus ${isStudent ? "mahasiswa" : "teknisi"} ${account.name} ($idLabel) dari sistem? Akun ini tidak akan dapat login lagi.',
+          'Hapus teknisi ${account.name} ($idLabel) dari sistem? Akun ini tidak akan dapat login lagi.',
         ),
         actions: [
           TextButton(
@@ -563,7 +359,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
               if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('${isStudent ? "Mahasiswa" : "Teknisi"} ${account.name} berhasil dihapus.'),
+                  content: Text('Teknisi ${account.name} berhasil dihapus.'),
                 ),
               );
             },
@@ -589,7 +385,9 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
           return u.name.toLowerCase().contains(q) ||
               u.username.toLowerCase().contains(q) ||
               (u.nim != null && u.nim!.toLowerCase().contains(q)) ||
-              (u.prodi != null && u.prodi!.toLowerCase().contains(q));
+              (u.prodi != null && u.prodi!.toLowerCase().contains(q)) ||
+              (u.email != null && u.email!.toLowerCase().contains(q)) ||
+              (u.phone != null && u.phone!.toLowerCase().contains(q));
         }).toList();
 
         return Scaffold(
@@ -620,12 +418,14 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        isStudentTab ? 'Kelola Data Mahasiswa' : 'Kelola Akun Teknisi',
+                        isStudentTab ? 'Data Mahasiswa' : 'Kelola Akun Teknisi',
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
                       ),
-                      const Text(
-                        'Manajemen Akun Mahasiswa & Teknisi UM',
-                        style: TextStyle(
+                      Text(
+                        isStudentTab
+                            ? 'Daftar mahasiswa terdaftar (hanya lihat)'
+                            : 'Tambah dan kelola akun teknisi UM',
+                        style: const TextStyle(
                           fontSize: 11,
                           color: AppTheme.textSecondary,
                           fontWeight: FontWeight.w500,
@@ -637,19 +437,15 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                 ),
               ],
             ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.person_add_alt_1, color: AppTheme.primaryDark),
-                tooltip: isStudentTab ? 'Tambah Mahasiswa' : 'Tambah Teknisi',
-                onPressed: () {
-                  if (isStudentTab) {
-                    _showAddOrEditStudentDialog();
-                  } else {
-                    _showAddOrEditTechnicianDialog();
-                  }
-                },
-              ),
-            ],
+            actions: isStudentTab
+                ? null
+                : [
+                    IconButton(
+                      icon: const Icon(Icons.person_add_alt_1, color: AppTheme.primaryDark),
+                      tooltip: 'Tambah Teknisi',
+                      onPressed: _showAddOrEditTechnicianDialog,
+                    ),
+                  ],
           ),
           body: CampusBackground(
             child: Column(
@@ -683,6 +479,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                 }),
                                 borderRadius: BorderRadius.circular(9),
                                 child: Container(
+                                  constraints: const BoxConstraints(minHeight: 40),
                                   padding: const EdgeInsets.symmetric(vertical: 9),
                                   decoration: BoxDecoration(
                                     color: isStudentTab ? Colors.white : Colors.transparent,
@@ -720,6 +517,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                 }),
                                 borderRadius: BorderRadius.circular(9),
                                 child: Container(
+                                  constraints: const BoxConstraints(minHeight: 40),
                                   padding: const EdgeInsets.symmetric(vertical: 9),
                                   decoration: BoxDecoration(
                                     color: !isStudentTab ? Colors.white : Colors.transparent,
@@ -759,8 +557,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                           decoration: InputDecoration(
                             prefixIcon: const Icon(Icons.search, size: 20),
                             hintText: isStudentTab
-                                ? 'Cari nama, NIM, atau prodi...'
-                                : 'Cari nama atau ID teknisi...',
+                                ? 'Cari nama, NIM, email, atau prodi...'
+                                : 'Cari nama atau username teknisi...',
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                             suffixIcon: _searchQuery.isNotEmpty
                                 ? IconButton(
@@ -792,7 +590,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              isStudentTab ? 'Password = NIM' : 'Password Awal = ID Teknisi',
+                              isStudentTab ? 'Hanya Lihat' : 'Dikelola Admin',
                               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.primary),
                             ),
                           ],
@@ -804,13 +602,21 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
 
                 // List Akun (Mahasiswa / Teknisi)
                 Expanded(
-                  child: accounts.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
+                  child: RefreshIndicator(
+                    color: AppTheme.primary,
+                    onRefresh: widget.repository.refresh,
+                    child: accounts.isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) => SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
                                 Container(
                                   width: 64,
                                   height: 64,
@@ -828,14 +634,19 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                 const SizedBox(height: 14),
                                 Text(
                                   isStudentTab
-                                      ? 'Tidak Ada Data Mahasiswa yang Cocok'
+                                      ? (_searchQuery.isEmpty
+                                          ? 'Belum Ada Mahasiswa Terdaftar'
+                                          : 'Tidak Ada Data Mahasiswa yang Cocok')
                                       : 'Tidak Ada Akun Teknisi yang Cocok',
                                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                                  textAlign: TextAlign.center,
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   isStudentTab
-                                      ? 'Periksa kembali ejaan nama, NIM, atau prodi yang kamu cari.'
+                                      ? (_searchQuery.isEmpty
+                                          ? 'Mahasiswa yang mendaftar mandiri melalui halaman Sign Up akan muncul di sini.'
+                                          : 'Periksa kembali ejaan nama, NIM, email, atau prodi yang kamu cari.')
                                       : 'Tambahkan akun teknisi baru atau periksa kata kunci pencarian.',
                                   style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                   textAlign: TextAlign.center,
@@ -843,19 +654,27 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                               ],
                             ),
                           ),
-                        )
+                        ),
+                      ),
+                    ),
+                  )
                       : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: ClampingScrollPhysics(),
                           ),
-                          padding: const EdgeInsets.all(16),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            16,
+                            16,
+                            isStudentTab ? 24 : 96,
+                          ),
                           itemCount: accounts.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 10),
                           itemBuilder: (context, idx) {
                             final account = accounts[idx];
                             final idText = account.isMahasiswa
                                 ? 'NIM: ${account.nim ?? "-"}'
-                                : 'ID: ${account.username}';
+                                : 'Username: ${account.username}';
                             final deptText = account.isMahasiswa
                                 ? (account.prodi ?? 'S1 Informatika')
                                 : 'Teknisi Sarpras UM';
@@ -922,105 +741,135 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
+                                          if (account.isMahasiswa &&
+                                              account.email != null &&
+                                              account.email!.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Row(
+                                              children: [
+                                                const Icon(Icons.mail_outline_rounded, size: 13, color: AppTheme.textSecondary),
+                                                const SizedBox(width: 5),
+                                                Expanded(
+                                                  child: Text(
+                                                    account.email!,
+                                                    style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                          if (account.isMahasiswa &&
+                                              account.phone != null &&
+                                              account.phone!.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Row(
+                                              children: [
+                                                const Icon(Icons.phone_outlined, size: 13, color: AppTheme.textSecondary),
+                                                const SizedBox(width: 5),
+                                                Expanded(
+                                                  child: Text(
+                                                    account.phone!,
+                                                    style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
-                                    PopupMenuButton<String>(
-                                      tooltip: account.isMahasiswa
-                                          ? 'Menu aksi mahasiswa'
-                                          : 'Menu aksi teknisi',
-                                      onSelected: (action) {
-                                        if (action == 'edit') {
-                                          if (account.isMahasiswa) {
-                                            _showAddOrEditStudentDialog(account);
-                                          } else {
+                                    if (account.isTeknisi)
+                                      PopupMenuButton<String>(
+                                        tooltip: 'Menu aksi teknisi',
+                                        onSelected: (action) {
+                                          if (action == 'edit') {
                                             _showAddOrEditTechnicianDialog(account);
+                                          } else if (action == 'change_password' || action == 'reset') {
+                                            _showChangePasswordDialog(account);
+                                          } else if (action == 'delete') {
+                                            _confirmDeleteAccount(account);
                                           }
-                                        } else if (action == 'change_password' || action == 'reset') {
-                                          _showChangePasswordDialog(account);
-                                        } else if (action == 'delete') {
-                                          _confirmDeleteAccount(account);
-                                        }
-                                      },
-                                      itemBuilder: (ctx) => [
-                                        const PopupMenuItem(
-                                          value: 'edit',
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.edit_outlined, size: 18),
-                                              SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  'Edit Akun & Profil',
-                                                  overflow: TextOverflow.ellipsis,
+                                        },
+                                        itemBuilder: (ctx) => [
+                                          const PopupMenuItem(
+                                            value: 'edit',
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.edit_outlined, size: 18),
+                                                SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    'Edit Akun & Profil',
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'change_password',
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.lock_reset, size: 18, color: AppTheme.primaryDark),
-                                              SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  'Ganti Password (Lupa)',
-                                                  overflow: TextOverflow.ellipsis,
+                                          const PopupMenuItem(
+                                            value: 'change_password',
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.lock_reset, size: 18, color: AppTheme.primaryDark),
+                                                SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    'Ganti Password (Lupa)',
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'delete',
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.delete_outline, size: 18, color: AppTheme.urgentRed),
-                                              SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  'Hapus',
-                                                  style: TextStyle(color: AppTheme.urgentRed),
-                                                  overflow: TextOverflow.ellipsis,
+                                          const PopupMenuItem(
+                                            value: 'delete',
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.delete_outline, size: 18, color: AppTheme.urgentRed),
+                                                SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    'Hapus',
+                                                    style: TextStyle(color: AppTheme.urgentRed),
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
+                                        ],
+                                      ),
                                   ],
                                 ),
                               ),
                             );
                           },
                         ),
+                  ),
                 ),
               ],
             ),
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            backgroundColor: AppTheme.primaryDark,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            icon: const Icon(Icons.add),
-            label: Text(
-              isStudentTab ? 'Input Mahasiswa' : 'Input Teknisi',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            onPressed: () {
-              if (isStudentTab) {
-                _showAddOrEditStudentDialog();
-              } else {
-                _showAddOrEditTechnicianDialog();
-              }
-            },
-          ),
+          floatingActionButton: isStudentTab
+              ? null
+              : FloatingActionButton.extended(
+                  backgroundColor: AppTheme.primaryDark,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  icon: const Icon(Icons.add),
+                  label: const Text(
+                    'Input Teknisi',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: _showAddOrEditTechnicianDialog,
+                ),
         );
       },
     );

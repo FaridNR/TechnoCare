@@ -28,6 +28,7 @@ class PhotoPickerHelper {
     BuildContext context, {
     String title = 'Pilih Sumber Foto',
     String subtitle = 'Lampirkan foto bukti kondisi fasilitas kampus',
+    bool allowMultiple = true,
   }) async {
     // 1. Tampilkan modal dialog pemilihan sumber foto (Kamera atau Galeri)
     final ImageSource? selectedSource = await showModalBottomSheet<ImageSource?>(
@@ -148,7 +149,12 @@ class PhotoPickerHelper {
 
     // 2. Buka kamera / galeri setelah bottom sheet tertutup sempurna
     final sourceName = selectedSource == ImageSource.camera ? 'Kamera' : 'Galeri';
-    return await _pick(context, selectedSource, sourceName);
+    return await _pick(
+      context,
+      selectedSource,
+      sourceName,
+      allowMultiple: allowMultiple,
+    );
   }
 
   /// Alias pemanggilan
@@ -227,13 +233,14 @@ class PhotoPickerHelper {
   static Future<PhotoSourceResult?> _pick(
     BuildContext context,
     ImageSource source,
-    String sourceName,
-  ) async {
+    String sourceName, {
+    bool allowMultiple = true,
+  }) async {
     if (testPickedResult != null) {
       return testPickedResult!(sourceName);
     }
     try {
-      if (source == ImageSource.gallery) {
+      if (source == ImageSource.gallery && allowMultiple) {
         try {
           final xFiles = await _picker.pickMultiImage(
             imageQuality: 85,
@@ -271,7 +278,9 @@ class PhotoPickerHelper {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Tidak dapat mengakses $sourceName: $e'),
+            content: Text(
+              'Tidak dapat mengakses $sourceName. Periksa izin aplikasi di pengaturan perangkat.',
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -316,6 +325,20 @@ Widget buildAppImage(
       width: width,
       height: height,
       fit: fit,
+      loadingBuilder: (ctx, child, progress) {
+        if (progress == null) return child;
+        return Container(
+          width: width,
+          height: height,
+          color: AppTheme.surfaceMuted,
+          alignment: Alignment.center,
+          child: const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+          ),
+        );
+      },
       errorBuilder: (ctx, err, stack) => Container(
         width: width,
         height: height,

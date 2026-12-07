@@ -58,15 +58,34 @@ class MainAuthGate extends StatefulWidget {
 
 class _MainAuthGateState extends State<MainAuthGate> {
   late final FacilityRepository _repository = widget.repository ?? FacilityRepository();
+  bool _lastLoggedIn = false;
+  bool _lastRecoveryPending = false;
 
   @override
   void initState() {
     super.initState();
+    _lastLoggedIn = _repository.isLoggedIn;
+    _lastRecoveryPending = _repository.isPasswordRecoveryPending;
+    _repository.addListener(_onAuthStateChanged);
     _repository.initPreferences();
+  }
+
+  void _onAuthStateChanged() {
+    final loggedIn = _repository.isLoggedIn;
+    final recoveryPending = _repository.isPasswordRecoveryPending;
+    final lostSession = _lastLoggedIn && !loggedIn;
+    final enteredRecovery = !_lastRecoveryPending && recoveryPending;
+    _lastLoggedIn = loggedIn;
+    _lastRecoveryPending = recoveryPending;
+
+    if ((lostSession || enteredRecovery) && mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
   }
 
   @override
   void dispose() {
+    _repository.removeListener(_onAuthStateChanged);
     _repository.closeDatabase();
     super.dispose();
   }
@@ -77,10 +96,16 @@ class _MainAuthGateState extends State<MainAuthGate> {
       child: ListenableBuilder(
         listenable: _repository,
         builder: (context, _) {
+          if (_repository.isPasswordRecoveryPending) {
+            return ResetPasswordScreen(repository: _repository);
+          }
           if (!_repository.isLoggedIn) {
             return LoginScreen(repository: _repository);
           }
-          return MainPortalScreen(repository: _repository);
+          return MainPortalScreen(
+            key: ValueKey(_repository.currentUser?.id),
+            repository: _repository,
+          );
         },
       ),
     );
@@ -98,31 +123,38 @@ class MainPortalScreen extends StatefulWidget {
 
 class _MainPortalScreenState extends State<MainPortalScreen> {
   int _currentStudentIndex = 0;
+  int _studentReportsSubTab = 0;
+  int _studentReportsSubTabVersion = 0;
   int _currentAdminIndex = 0;
   int _currentTechIndex = 0;
 
   @override
   Widget build(BuildContext context) {
-    final user = widget.repository.currentUser;
-    final isStudent = user?.isMahasiswa ?? true;
-    final isTeknisi = user?.isTeknisi ?? false;
-    final unclaimedTechCount = widget.repository.reports
-        .where((r) =>
-            r.status == ReportStatus.diproses &&
-            (r.assignedTechnician == null || r.assignedTechnician!.trim().isEmpty))
-        .length;
+    return ListenableBuilder(
+      listenable: widget.repository,
+      builder: (context, _) {
+        final user = widget.repository.currentUser;
+        final isStudent = user?.isMahasiswa ?? true;
+        final isTeknisi = user?.isTeknisi ?? false;
+        final isCompact = MediaQuery.sizeOf(context).width < 360;
+        final unclaimedTechCount = widget.repository.reports
+            .where((r) =>
+                r.status == ReportStatus.diproses &&
+                (r.assignedTechnician == null || r.assignedTechnician!.trim().isEmpty))
+            .length;
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        titleSpacing: 16,
+        toolbarHeight: 52,
+        titleSpacing: isCompact ? 10 : 16,
         backgroundColor: AppTheme.surface,
         elevation: 0,
         title: Row(
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: isCompact ? 32 : 38,
+              height: isCompact ? 32 : 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(color: AppTheme.border, width: 1.5),
@@ -136,7 +168,7 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: isCompact ? 8 : 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,8 +203,8 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
         actions: [
           // Badge Role Pengguna
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            margin: const EdgeInsets.symmetric(vertical: 10),
+            padding: EdgeInsets.symmetric(horizontal: isCompact ? 7 : 10, vertical: 4),
             decoration: BoxDecoration(
               color: isStudent ? AppTheme.primaryContainer : AppTheme.surfaceMuted,
               borderRadius: BorderRadius.circular(AppTheme.radiusPill),
@@ -191,11 +223,13 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                   size: 13,
                   color: AppTheme.primaryDark,
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 Text(
                   isStudent
-                      ? 'Mahasiswa'
-                      : (isTeknisi ? 'Teknisi Sarpras' : 'Admin Sarpras'),
+                      ? (isCompact ? 'Mhs' : 'Mahasiswa')
+                      : (isTeknisi
+                          ? (isCompact ? 'Teknisi' : 'Teknisi Sarpras')
+                          : (isCompact ? 'Admin' : 'Admin Sarpras')),
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -205,11 +239,11 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: isCompact ? 0 : 4),
 
           // Tombol Notifikasi In-App dengan Badge Merah
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: EdgeInsets.only(right: isCompact ? 4 : 12),
             child: IconButton(
               tooltip: 'Notifikasi',
               icon: Badge(
@@ -223,45 +257,118 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
           ),
         ],
       ),
-      body: isStudent
-          ? IndexedStack(
-              index: _currentStudentIndex,
-              children: [
-                StudentHomeScreen(
-                  repository: widget.repository,
-                  onNavigateToTab: (idx) => setState(() => _currentStudentIndex = idx),
-                ),
-                TickerMode(
-                  enabled: _currentStudentIndex == 1,
-                  child: StudentReportsListScreen(repository: widget.repository),
-                ),
-                CreateReportScreen(repository: widget.repository),
-                const StudentGuideScreen(),
-                ProfileScreen(repository: widget.repository),
-              ],
-            )
-          : (isTeknisi
-              ? IndexedStack(
-                  index: _currentTechIndex,
+      body: Column(
+        children: [
+          if (widget.repository.lastDbError != null)
+            Material(
+              key: const Key('global_db_error_banner'),
+              color: const Color(0xFFFEE2E2),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
                   children: [
-                    TechnicianDashboardScreen(repository: widget.repository),
-                    AdminStatsScreen(
-                      repository: widget.repository,
-                      isTechnicianScope: true,
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      color: AppTheme.urgentRed,
+                      size: 18,
                     ),
-                    ProfileScreen(repository: widget.repository),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.repository.lastDbError!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF991B1B),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF991B1B),
+                        minimumSize: const Size(44, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: () {
+                        widget.repository.clearDbError();
+                        widget.repository.refresh();
+                      },
+                      child: const Text(
+                        'Muat Ulang',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup pesan error',
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: Color(0xFF991B1B),
+                      ),
+                      onPressed: widget.repository.clearDbError,
+                    ),
                   ],
-                )
-              : IndexedStack(
-                  index: _currentAdminIndex,
-                  children: [
-                    AdminDashboardScreen(repository: widget.repository),
-                    AdminStudentsScreen(repository: widget.repository),
-                    AdminStatsScreen(repository: widget.repository),
-                    AdminMasterDataScreen(repository: widget.repository),
-                    ProfileScreen(repository: widget.repository),
-                  ],
-                )),
+                ),
+              ),
+            ),
+          Expanded(
+            child: isStudent
+                ? IndexedStack(
+                    index: _currentStudentIndex,
+                    children: [
+                      StudentHomeScreen(
+                        repository: widget.repository,
+                        onNavigateToTab: (idx) => setState(() {
+                          _currentStudentIndex = idx;
+                          if (idx == 1) {
+                            _studentReportsSubTab = 0;
+                            _studentReportsSubTabVersion++;
+                          }
+                        }),
+                        onOpenCampusTransparency: () => setState(() {
+                          _currentStudentIndex = 1;
+                          _studentReportsSubTab = 1;
+                          _studentReportsSubTabVersion++;
+                        }),
+                      ),
+                      TickerMode(
+                        enabled: _currentStudentIndex == 1,
+                        child: StudentReportsListScreen(
+                          repository: widget.repository,
+                          preferredSubTab: _studentReportsSubTab,
+                          subTabVersion: _studentReportsSubTabVersion,
+                        ),
+                      ),
+                      const SizedBox.shrink(),
+                      const StudentGuideScreen(),
+                      ProfileScreen(repository: widget.repository),
+                    ],
+                  )
+                : (isTeknisi
+                    ? IndexedStack(
+                        index: _currentTechIndex,
+                        children: [
+                          TechnicianDashboardScreen(repository: widget.repository),
+                          AdminStatsScreen(
+                            repository: widget.repository,
+                            isTechnicianScope: true,
+                          ),
+                          ProfileScreen(repository: widget.repository),
+                        ],
+                      )
+                    : IndexedStack(
+                        index: _currentAdminIndex,
+                        children: [
+                          AdminDashboardScreen(repository: widget.repository),
+                          AdminStudentsScreen(repository: widget.repository),
+                          AdminStatsScreen(repository: widget.repository),
+                          AdminMasterDataScreen(repository: widget.repository),
+                          ProfileScreen(repository: widget.repository),
+                        ],
+                      )),
+          ),
+        ],
+      ),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -412,6 +519,8 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
           ),
         ),
       ),
+    );
+      },
     );
   }
 

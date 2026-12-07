@@ -1,6 +1,7 @@
--- Data awal TechnoCare: 3 akun bawaan, 5 gedung, 8 kategori.
+-- Data awal TechnoCare: 2 akun internal bawaan (Admin & Teknisi), 5 gedung, 8 kategori.
+-- Akun mahasiswa mendaftar mandiri lewat aplikasi menggunakan email @students.universitasmulia.ac.id.
 -- Aman dijalankan ulang: data yang sudah ada dilewati.
--- Akun login memakai email internal <username>@technocare.local (lihat AUTH_EMAIL_DOMAIN di aplikasi).
+-- Akun internal Admin/Teknisi memakai email <username>@technocare.local (lihat AUTH_EMAIL_DOMAIN di aplikasi).
 
 create extension if not exists pgcrypto with schema extensions;
 
@@ -29,7 +30,7 @@ begin
   ) values (
     '00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated',
     v_email, extensions.crypt(p_password, extensions.gen_salt('bf')), now(),
-    '{"provider": "email", "providers": ["email"]}', '{}', now(), now(),
+    '{"provider": "email", "providers": ["email"], "managed_by": "admin"}', '{}', now(), now(),
     '', '', '', ''
   );
 
@@ -47,9 +48,8 @@ end;
 $$;
 
 -- Ganti password bawaan ini setelah login pertama.
-select pg_temp.seed_account('112233', '123456', 'admin', 'Admin Sarpras', null, null);
-select pg_temp.seed_account('2411001', '2411001', 'mahasiswa', 'Farid Noor Rahman', '2411001', 'S1 Informatika');
-select pg_temp.seed_account('445566', '123456', 'teknisi', 'Teknisi Sarpras', null, 'Umum & Multi-Bidang');
+select pg_temp.seed_account('admin', '123456', 'admin', 'Admin Sarpras', null, null);
+select pg_temp.seed_account('teknisi1', '123456', 'teknisi', 'Teknisi Sarpras', null, 'Umum & Multi-Bidang');
 
 insert into public.buildings (name, sort_order) values
   ('Gedung Putih', 0),

@@ -16,8 +16,6 @@ Future<void> showTechnicianClaimSheet({
   VoidCallback? onClaimed,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  final techNameController = TextEditingController(text: report.assignedTechnician ?? '');
-  final noteController = TextEditingController();
   final formKey = GlobalKey<FormState>();
 
   await showModalBottomSheet<void>(
@@ -27,7 +25,12 @@ Future<void> showTechnicianClaimSheet({
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (sheetCtx) {
-      return Padding(
+      return DialogControllerScope(
+        initialTexts: [report.assignedTechnician ?? '', ''],
+        builder: (_, controllers) {
+          final techNameController = controllers[0];
+          final noteController = controllers[1];
+          return Padding(
         padding: EdgeInsets.only(
           left: 20,
           right: 20,
@@ -134,20 +137,31 @@ Future<void> showTechnicianClaimSheet({
                   ),
                   onPressed: () {
                     if (!formKey.currentState!.validate()) return;
+                    final claimedName = techNameController.text.trim();
                     final ok = repository.claimReportByTechnician(
                       reportId: report.id,
-                      technicianName: techNameController.text.trim(),
+                      technicianName: claimedName,
                       note: noteController.text.trim(),
                     );
                     if (Navigator.canPop(sheetCtx)) Navigator.pop(sheetCtx);
+                    messenger.removeCurrentSnackBar();
                     if (ok) {
                       onClaimed?.call();
-                      messenger.removeCurrentSnackBar();
                       messenger.showSnackBar(
                         SnackBar(
                           backgroundColor: AppTheme.primary,
                           content: Text(
-                            'Tugas ${report.code} diambil oleh ${techNameController.text.trim()}.',
+                            'Tugas ${report.code} diambil oleh $claimedName.',
+                          ),
+                          duration: const Duration(seconds: 3),
+                        ),
+                      );
+                    } else {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          backgroundColor: AppTheme.urgentRed,
+                          content: Text(
+                            'Tugas ${report.code} tidak bisa diambil karena statusnya sudah berubah.',
                           ),
                           duration: const Duration(seconds: 3),
                         ),
@@ -159,6 +173,8 @@ Future<void> showTechnicianClaimSheet({
             ),
           ),
         ),
+      );
+        },
       );
     },
   );
@@ -347,13 +363,21 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
 
                 // Daftar Tiket Teknisi
                 Expanded(
-                  child: filteredReports.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
+                  child: RefreshIndicator(
+                    color: AppTheme.primary,
+                    onRefresh: widget.repository.refresh,
+                    child: filteredReports.isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) => SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
                                 Container(
                                   width: 64,
                                   height: 64,
@@ -405,7 +429,10 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                               ],
                             ),
                           ),
-                        )
+                        ),
+                      ),
+                    ),
+                  )
                       : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: ClampingScrollPhysics(),
@@ -530,6 +557,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                             );
                           },
                         ),
+                  ),
                 ),
               ],
             ),

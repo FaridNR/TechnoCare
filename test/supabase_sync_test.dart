@@ -82,7 +82,7 @@ void main() {
     );
     await studentDevice.flushDatabase();
 
-    await adminDevice.login('112233', '123456');
+    await adminDevice.login('admin', '123456');
     expect(
       adminDevice.updateReportStatus(
         reportId: heldByDetailScreen.id,
@@ -93,7 +93,7 @@ void main() {
     );
     await adminDevice.flushDatabase();
 
-    await techDevice.login('445566', '123456');
+    await techDevice.login('teknisi1', '123456');
     expect(
       techDevice.claimReportByTechnician(
         reportId: heldByDetailScreen.id,
@@ -134,12 +134,12 @@ void main() {
       description: 'Sinyal hilang tiap 5 menit.',
     );
     await studentDevice.flushDatabase();
-    await adminDevice.login('112233', '123456');
+    await adminDevice.login('admin', '123456');
     adminDevice.updateReportStatus(reportId: report.id, nextStatus: ReportStatus.diproses, note: 'Teruskan.');
     await adminDevice.flushDatabase();
 
     // Teknisi memuat data sebelum mahasiswa memberi rating (tanpa Realtime)
-    await techDevice.login('445566', '123456');
+    await techDevice.login('teknisi1', '123456');
     studentDevice.rateReportByStudent(reportId: report.id, rating: 4, comment: 'Cepat ditanggapi.');
     await studentDevice.flushDatabase();
 
@@ -171,10 +171,10 @@ void main() {
     ]);
     repo.logout();
 
-    await repo.login('112233', '123456');
+    await repo.login('admin', '123456');
     repo.updateReportStatus(reportId: report.id, nextStatus: ReportStatus.diproses, note: 'Teruskan.');
     repo.logout();
-    await repo.login('445566', '123456');
+    await repo.login('teknisi1', '123456');
     repo.updateReportStatus(
       reportId: report.id,
       nextStatus: ReportStatus.diperbaiki,
@@ -184,8 +184,9 @@ void main() {
     await repo.flushDatabase();
 
     const proofUrl = 'https://storage.test/report-photos/bukti_9.jpg';
-    expect(report.proofPhotos, [proofUrl]);
-    expect(report.timeline.last.proofPhotoUrl, proofUrl);
+    final refreshed = repo.findReportById(report.id)!;
+    expect(refreshed.proofPhotos, [proofUrl]);
+    expect(refreshed.timeline.last.proofPhotoUrl, proofUrl);
     final stored = server.reports.single;
     expect(stored.proofPhotos, [proofUrl]);
     expect(stored.timeline.last.proofPhotoUrl, proofUrl);

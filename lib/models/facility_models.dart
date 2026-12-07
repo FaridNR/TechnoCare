@@ -1,5 +1,21 @@
 import 'package:flutter/material.dart';
 
+/// Daftar resmi program studi S1 Universitas Mulia.
+const List<String> campusProdiList = [
+  'S1 Informatika',
+  'S1 Sistem Informasi',
+  'S1 Teknologi Informasi',
+  'S1 Desain Komunikasi Visual',
+  'S1 Manajemen',
+  'S1 Akuntansi',
+  'S1 Farmasi',
+  'S1 PG-PAUD',
+  'S1 Hukum',
+  'S1 Teknik Industri',
+  'S1 Teknik Sipil',
+  'S1 Teknologi Pangan dan Hasil Pertanian',
+];
+
 enum UserRole {
   mahasiswa,
   admin,
@@ -9,6 +25,8 @@ enum UserRole {
 enum LoginStatus {
   success,
   invalidCredentials,
+  invalidDomain,
+  emailNotConfirmed,
   lockedOut,
   connectionError,
 }
@@ -85,11 +103,13 @@ extension ReportStatusExtension on ReportStatus {
 
 class AppUser {
   final String id;
-  String username; // NIM untuk mahasiswa, username/NIP untuk admin
+  String username; // NIM untuk mahasiswa, username/NIP untuk admin & teknisi
   final UserRole role;
   String name;
   String? nim;
   String? prodi;
+  String? email;
+  String? phone;
 
   AppUser({
     required this.id,
@@ -98,6 +118,8 @@ class AppUser {
     required this.name,
     this.nim,
     this.prodi,
+    this.email,
+    this.phone,
   });
 
   bool get isMahasiswa => role == UserRole.mahasiswa;
@@ -195,6 +217,10 @@ class FacilityReport {
 
   bool get isTrulyCompleted =>
       status == ReportStatus.selesai && isStudentConfirmed;
+
+  bool get isCancelledByStudent =>
+      status == ReportStatus.ditolak &&
+      timeline.any((t) => t.status == ReportStatus.ditolak && t.role == 'Mahasiswa Pelapor');
 
   /// Menyalin data terbaru dari server ke objek ini, supaya layar yang
   /// memegang referensi laporan ikut melihat perubahan dari HP lain.

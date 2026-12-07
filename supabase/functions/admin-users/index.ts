@@ -1,5 +1,5 @@
-// Pengelolaan akun oleh admin sarpras: buat akun, ganti password, hapus akun.
-// Butuh service role key, jadi dijalankan di server, bukan di aplikasi.
+// Pengelolaan akun teknisi oleh admin sarpras: buat akun, ganti password, hapus akun.
+// Akun mahasiswa mendaftar mandiri (read-only bagi admin), sehingga semua mutasi dibatasi hanya untuk role 'teknisi'.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const AUTH_EMAIL_DOMAIN = "technocare.local";
@@ -34,52 +34,66 @@ Deno.serve(async (req) => {
   const { data: callerProfile } = await admin
     .from("profiles").select("role").eq("id", caller.id).maybeSingle();
   if (callerProfile?.role !== "admin") {
-    return reply({ error: "Hanya admin sarpras yang boleh mengelola akun." }, 403);
+    return reply({ error: "Hanya admin sarpras yang boleh mengelola akun teknisi." }, 403);
   }
 
   const body = await req.json().catch(() => ({}));
 
   switch (body.action) {
     case "create": {
-      const username = String(body.username ?? "").trim();
+      if (body.role !== "teknisi") {
+        return reply({ error: "Admin hanya dapat menambahkan akun teknisi. Mahasiswa mendaftar sendiri di aplikasi." }, 403);
+      }
+
+      const username = String(body.username ?? "").trim().toLowerCase();
       const password = String(body.password ?? "").trim();
-      const role = body.role === "teknisi" ? "teknisi" : "mahasiswa";
       const name = String(body.name ?? "").trim();
-      if (!username || !name) return reply({ error: "Nama dan NIM/ID wajib diisi." }, 400);
+      if (!username || !name) return reply({ error: "Nama dan username teknisi wajib diisi." }, 400);
+      if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+        return reply({ error: "Username teknisi hanya boleh huruf kecil, angka, titik, underscore, atau tanda hubung (3-32 karakter)." }, 400);
+      }
       if (password.length < MIN_PASSWORD_LENGTH) {
         return reply({ error: `Password minimal ${MIN_PASSWORD_LENGTH} karakter.` }, 400);
       }
 
       const { data: created, error: createError } = await admin.auth.admin.createUser({
-        email: `${username.toLowerCase()}@${AUTH_EMAIL_DOMAIN}`,
+        email: `${username}@${AUTH_EMAIL_DOMAIN}`,
         password,
         email_confirm: true,
+        app_metadata: { managed_by: "admin" },
       });
       if (createError || !created.user) {
-        return reply({ error: "NIM/ID sudah terdaftar atau tidak valid." }, 409);
+        return reply({ error: "Username teknisi sudah terdaftar atau tidak valid." }, 409);
       }
 
       const { error: profileError } = await admin.from("profiles").insert({
         id: created.user.id,
         username,
-        role,
+        role: "teknisi",
         name,
-        nim: role === "mahasiswa" ? username : null,
+        nim: null,
         prodi: body.prodi ? String(body.prodi).trim() : null,
       });
       if (profileError) {
         await admin.auth.admin.deleteUser(created.user.id);
-        return reply({ error: "NIM/ID sudah terdaftar." }, 409);
+        return reply({ error: "Username teknisi sudah terdaftar." }, 409);
       }
       return reply({ id: created.user.id });
     }
 
     case "set_password": {
+      const id = String(body.id ?? "");
       const password = String(body.password ?? "").trim();
       if (password.length < MIN_PASSWORD_LENGTH) {
         return reply({ error: `Password minimal ${MIN_PASSWORD_LENGTH} karakter.` }, 400);
       }
-      const { error } = await admin.auth.admin.updateUserById(String(body.id), { password });
+      const { data: target } = await admin
+        .from("profiles").select("role").eq("id", id).maybeSingle();
+      if (!target) return reply({ error: "Akun tidak ditemukan." }, 404);
+      if (target.role !== "teknisi") {
+        return reply({ error: "Admin hanya dapat mengganti password akun teknisi." }, 403);
+      }
+      const { error } = await admin.auth.admin.updateUserById(id, { password });
       if (error) return reply({ error: "Password gagal diganti." }, 400);
       return reply({ ok: true });
     }
@@ -90,7 +104,9 @@ Deno.serve(async (req) => {
       const { data: target } = await admin
         .from("profiles").select("role").eq("id", id).maybeSingle();
       if (!target) return reply({ error: "Akun tidak ditemukan." }, 404);
-      if (target.role === "admin") return reply({ error: "Akun admin tidak bisa dihapus dari aplikasi." }, 400);
+      if (target.role !== "teknisi") {
+        return reply({ error: "Admin hanya dapat menghapus akun teknisi." }, 403);
+      }
       const { error } = await admin.auth.admin.deleteUser(id);
       if (error) return reply({ error: "Akun gagal dihapus." }, 400);
       return reply({ ok: true });

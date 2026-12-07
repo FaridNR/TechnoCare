@@ -41,18 +41,18 @@ flutter run --dart-define-from-file=supabase.config.json
 ./jalankan_web.sh
 ```
 
-Akun bawaan dari `seed.sql` (ganti passwordnya setelah login pertama):
+Akun internal bawaan dari `seed.sql` (ganti passwordnya setelah login pertama):
 
-| Role      | Login (NIM/ID) | Password awal |
-|-----------|----------------|---------------|
-| Admin     | 112233         | 123456        |
-| Mahasiswa | 2411001        | 2411001       |
-| Teknisi   | 445566         | 123456        |
+| Role      | Username | Password awal |
+|-----------|----------|---------------|
+| Admin     | admin    | 123456        |
+| Teknisi   | teknisi1 | 123456        |
+
+Mahasiswa mendaftar mandiri melalui tab **Sign Up** menggunakan email resmi `@students.universitasmulia.ac.id` dan verifikasi OTP email.
 
 ## Cara kerjanya
 
-- **Login**: NIM/ID dipetakan ke email internal `<nim>@technocare.local` di Supabase Auth. Pengguna tetap mengetik NIM.
-  Password minimal 6 karakter (batas Supabase Auth), jadi NIM/ID baru juga minimal 6 digit karena dipakai sebagai password awal.
+- **Login & Sign Up**: mahasiswa daftar sendiri (Nama, NIM, Prodi, Email `@students.universitasmulia.ac.id`, Nomor Telepon, Password) lalu verifikasi OTP 6 digit dari email, dan dapat login memakai Email kampus atau NIM. Lupa password mengirim tautan reset ke email kampus. Admin (`admin`) dan teknisi (`teknisi1`, `teknisi2`, dst.) login memakai username mereka; admin hanya dapat melihat data mahasiswa (read-only) dan hanya mengelola akun teknisi.
 - **Hak akses** diatur Row Level Security di database, bukan hanya di aplikasi: mahasiswa hanya bisa mengubah status, konfirmasi, dan rating laporannya sendiri; notifikasi hanya terbaca oleh penerimanya; master gedung dan kategori hanya bisa diubah admin.
 - **Kode laporan** (`LP-2026-0001`) dibuat server, jadi tidak bentrok walau dua mahasiswa melapor bersamaan.
 - **Foto** laporan dan foto bukti perbaikan di-upload ke bucket Storage `report-photos`.

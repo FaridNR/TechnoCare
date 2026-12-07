@@ -21,8 +21,11 @@ class FacilityRepository extends ChangeNotifier {
   final Random _random = Random();
   Future<void> _dbQueue = Future<void>.value();
   Timer? _refreshDebounce;
+  StreamSubscription<dynamic>? _authSub;
   bool _isDbLoading = false;
+  bool _isPasswordRecoveryPending = false;
   String? _lastDbError;
+  String? _lastAuthError;
   int _idSequence = 0;
 
   int _failedLoginAttempts = 0;
@@ -62,7 +65,9 @@ class FacilityRepository extends ChangeNotifier {
       path.isNotEmpty && !path.startsWith('http') && !path.startsWith('assets/');
 
   bool get isDbLoading => _isDbLoading;
+  bool get isPasswordRecoveryPending => _isPasswordRecoveryPending;
   String? get lastDbError => _lastDbError;
+  String? get lastAuthError => _lastAuthError;
   void clearDbError() {
     if (_lastDbError != null) {
       _lastDbError = null;
@@ -73,9 +78,11 @@ class FacilityRepository extends ChangeNotifier {
   /// Menunggu seluruh antrean penulisan ke server selesai.
   Future<void> flushDatabase() => _dbQueue;
 
-  /// Menutup langganan Realtime.
+  /// Menutup langganan Realtime dan listener Auth.
   Future<void> closeDatabase() async {
     _refreshDebounce?.cancel();
+    await _authSub?.cancel();
+    _authSub = null;
     await _dbQueue;
     await _db.unsubscribe();
   }
@@ -120,6 +127,8 @@ class FacilityRepository extends ChangeNotifier {
   List<AppUser> get students => List.unmodifiable(_users.where((u) => u.isMahasiswa).toList());
   List<AppUser> get technicians => List.unmodifiable(_users.where((u) => u.isTeknisi).toList());
   List<FacilityReport> get reports => List.unmodifiable(_reports);
+  FacilityReport? findReportById(String reportId) =>
+      _reports.where((r) => r.id == reportId).firstOrNull;
   List<InAppNotification> get notifications =>
       List.unmodifiable(_notifications.where(_isVisibleToCurrentUser).toList());
   List<String> get buildings => List.unmodifiable(_buildings);
@@ -172,6 +181,8 @@ class FacilityRepository extends ChangeNotifier {
             ..name = latest.name
             ..nim = latest.nim
             ..prodi = latest.prodi
+            ..email = latest.email
+            ..phone = latest.phone
         else
           latest,
     ];
@@ -237,10 +248,22 @@ class FacilityRepository extends ChangeNotifier {
     _refreshDebounce = Timer(const Duration(milliseconds: 400), refresh);
   }
 
+  void _handlePasswordRecoveryEvent() {
+    _isPasswordRecoveryPending = true;
+    notifyListeners();
+  }
+
+  bool get _hasRecoveryUrlParams {
+    final uri = Uri.base;
+    return uri.queryParameters.containsKey('code') ||
+        uri.fragment.contains('type=recovery');
+  }
+
   Future<void> initPreferences() async {
     _isDbLoading = true;
     notifyListeners();
     try {
+      _authSub ??= _db.listenPasswordRecovery(_handlePasswordRecoveryEvent);
       final prefs = await SharedPreferences.getInstance();
       _isRememberLogin = prefs.getBool('cc_remember_login') ?? false;
       _savedUsername = prefs.getString('cc_saved_username');
@@ -248,8 +271,10 @@ class FacilityRepository extends ChangeNotifier {
       if (prefs.containsKey('cc_saved_password')) {
         await prefs.remove('cc_saved_password');
       }
-      // Aplikasi selalu mulai dari halaman login; sesi tersimpan sebelumnya ditutup.
-      if (_db.hasSession) await _db.signOut();
+      // Aplikasi selalu mulai dari halaman login kecuali saat membuka tautan reset password.
+      if (_db.hasSession && !_isPasswordRecoveryPending && !_hasRecoveryUrlParams) {
+        await _db.signOut();
+      }
     } catch (_) {
     } finally {
       _isDbLoading = false;
@@ -261,10 +286,11 @@ class FacilityRepository extends ChangeNotifier {
   LoginStatus get lastLoginStatus => _lastLoginStatus;
 
   Future<LoginStatus> loginDetailed(
-    String username,
+    String identifier,
     String password, {
     bool rememberLogin = false,
   }) async {
+    _lastAuthError = null;
     if (_lockedUntil != null && DateTime.now().isBefore(_lockedUntil!)) {
       _lastLoginStatus = LoginStatus.lockedOut;
       return LoginStatus.lockedOut;
@@ -272,12 +298,16 @@ class FacilityRepository extends ChangeNotifier {
 
     // Tunggu logout sebelumnya selesai agar tidak menutup sesi yang baru.
     await _dbQueue;
-    final cleanUsername = username.trim().toLowerCase();
+    final cleanIdentifier = identifier.trim();
     final cleanPassword = password.trim();
 
     String? userId;
     try {
-      userId = await _db.signIn(cleanUsername, cleanPassword);
+      userId = await _db.signIn(cleanIdentifier, cleanPassword);
+    } on AuthFailureException catch (e) {
+      _lastAuthError = e.message;
+      _lastLoginStatus = e.status;
+      return e.status;
     } catch (e) {
       debugPrint('Supabase sign in error: $e');
       _lastLoginStatus = LoginStatus.connectionError;
@@ -314,6 +344,7 @@ class FacilityRepository extends ChangeNotifier {
     _failedLoginAttempts = 0;
     _lockedUntil = null;
     _lastDbError = null;
+    _isPasswordRecoveryPending = false;
     _db.subscribe(_scheduleRefresh);
 
     _currentUser = user;
@@ -325,8 +356,8 @@ class FacilityRepository extends ChangeNotifier {
       await prefs.remove('cc_saved_password');
       if (rememberLogin) {
         await prefs.setBool('cc_remember_login', true);
-        await prefs.setString('cc_saved_username', username.trim());
-        _savedUsername = username.trim();
+        await prefs.setString('cc_saved_username', cleanIdentifier);
+        _savedUsername = cleanIdentifier;
       } else {
         await prefs.remove('cc_remember_login');
         await prefs.remove('cc_saved_username');
@@ -336,6 +367,136 @@ class FacilityRepository extends ChangeNotifier {
 
     notifyListeners();
     return LoginStatus.success;
+  }
+
+  /// Registrasi mandiri mahasiswa (wajib @students.universitasmulia.ac.id) lalu kirim OTP ke email.
+  /// Mengembalikan null jika berhasil, atau pesan error jika gagal.
+  Future<String?> signUpStudent({
+    required String name,
+    required String nim,
+    required String prodi,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      return 'Gunakan email resmi kampus @$studentEmailDomain.';
+    }
+    if (password.trim().length < minPasswordLength) {
+      return 'Password minimal $minPasswordLength karakter.';
+    }
+    await _dbQueue;
+    try {
+      await _db.signUpStudent(
+        name: name.trim(),
+        nim: nim.trim(),
+        prodi: prodi.trim(),
+        email: cleanEmail,
+        phone: phone.trim(),
+        password: password.trim(),
+      );
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase sign up error: $e');
+      return 'Server TechnoCare tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
+  /// Verifikasi OTP email registrasi mahasiswa. Jika valid, langsung masuk ke aplikasi.
+  /// Mengembalikan null jika berhasil, atau pesan error jika gagal.
+  Future<String?> verifyStudentSignupOtp({
+    required String email,
+    required String token,
+  }) async {
+    await _dbQueue;
+    try {
+      final userId = await _db.verifySignupOtp(
+        email: email.trim().toLowerCase(),
+        token: token.trim(),
+      );
+      if (userId == null) {
+        return 'Verifikasi OTP gagal. Silakan periksa kembali kode OTP kamu.';
+      }
+      await _loadSnapshot();
+      final user = _users.where((u) => u.id == userId).firstOrNull;
+      if (user == null) {
+        await _db.signOut().catchError((_) {});
+        return 'Profil mahasiswa belum siap. Coba login kembali.';
+      }
+      _failedLoginAttempts = 0;
+      _lockedUntil = null;
+      _lastDbError = null;
+      _isPasswordRecoveryPending = false;
+      _db.subscribe(_scheduleRefresh);
+      _currentUser = user;
+      notifyListeners();
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase OTP verify error: $e');
+      return 'Server TechnoCare tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
+  /// Kirim ulang kode OTP pendaftaran ke email kampus mahasiswa.
+  Future<String?> resendStudentSignupOtp(String email) async {
+    await _dbQueue;
+    try {
+      await _db.resendSignupOtp(email.trim().toLowerCase());
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase resend OTP error: $e');
+      return 'Gagal mengirim ulang OTP. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
+  /// Kirim tautan reset password ke email kampus mahasiswa.
+  Future<String?> requestPasswordReset(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      return 'Masukkan email resmi kampus @$studentEmailDomain.';
+    }
+    await _dbQueue;
+    try {
+      await _db.sendPasswordResetEmail(cleanEmail);
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase reset password error: $e');
+      return 'Gagal mengirim link reset password. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
+  /// Simpan password baru setelah pengguna membuka tautan pemulihan dari email.
+  Future<String?> completePasswordRecovery(String newPassword) async {
+    final cleanNew = newPassword.trim();
+    if (cleanNew.length < minPasswordLength) {
+      return 'Password baru minimal $minPasswordLength karakter.';
+    }
+    await _dbQueue;
+    try {
+      await _db.completePasswordRecovery(cleanNew);
+      _isPasswordRecoveryPending = false;
+      _currentUser = null;
+      notifyListeners();
+      return null;
+    } catch (e) {
+      debugPrint('Supabase complete recovery error: $e');
+      return 'Gagal menyimpan password baru. Tautan reset mungkin sudah kedaluwarsa, silakan minta tautan baru.';
+    }
+  }
+
+  void cancelPasswordRecovery() {
+    _isPasswordRecoveryPending = false;
+    _enqueueDbWrite(() => _db.signOut());
+    notifyListeners();
   }
 
   Future<bool> login(
@@ -355,7 +516,13 @@ class FacilityRepository extends ChangeNotifier {
     _currentUser = null;
     _refreshDebounce?.cancel();
     _lastDbError = null;
-    // Data di memori tidak tampil tanpa login, dan login berikutnya memuat ulang semuanya.
+    _lastAuthError = null;
+    _users.clear();
+    _reports.clear();
+    _notifications.clear();
+    _buildings.clear();
+    _categories.clear();
+    // Data di memori dibersihkan segera; login berikutnya memuat ulang dari server.
     _enqueueDbWrite(() async {
       await _db.unsubscribe();
       await _db.signOut();
@@ -363,7 +530,7 @@ class FacilityRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// False jika password lama salah atau server tidak bisa dihubungi (lihat [lastDbError]).
+  /// False jika password lama salah, password baru sama dengan lama, atau server gagal (lihat [lastDbError]).
   Future<bool> changePassword({
     required String oldPassword,
     required String newPassword,
@@ -372,15 +539,34 @@ class FacilityRepository extends ChangeNotifier {
     if (user == null) return false;
     final cleanOld = oldPassword.trim();
     final cleanNew = newPassword.trim();
-    if (cleanNew.length < minPasswordLength) return false;
+    if (cleanNew.length < minPasswordLength) {
+      _lastDbError = 'Password baru minimal $minPasswordLength karakter.';
+      notifyListeners();
+      return false;
+    }
+    if (cleanNew == cleanOld) {
+      _lastDbError = 'Password baru harus berbeda dari password saat ini.';
+      notifyListeners();
+      return false;
+    }
 
     await _dbQueue;
     try {
       // Verifikasi password lama dengan login ulang ke akun yang sama.
-      final verifiedId = await _db.signIn(user.username, cleanOld);
+      final loginKey = (user.email != null && user.email!.isNotEmpty)
+          ? user.email!
+          : user.username;
+      final verifiedId = await _db.signIn(loginKey, cleanOld);
       if (verifiedId != user.id) return false;
       await _db.changeOwnPassword(cleanNew);
+      _lastDbError = null;
       return true;
+    } on AuthFailureException {
+      return false;
+    } on BackendException catch (e) {
+      _lastDbError = e.message;
+      notifyListeners();
+      return false;
     } catch (e) {
       debugPrint('Supabase change password error: $e');
       _lastDbError = 'Password gagal diganti karena server tidak bisa dihubungi.';
@@ -389,42 +575,78 @@ class FacilityRepository extends ChangeNotifier {
     }
   }
 
-  // Manajemen mahasiswa oleh admin
+  /// Mahasiswa memperbarui nomor telepon & program studi miliknya sendiri.
+  /// Mengembalikan null jika berhasil, atau pesan error jika gagal.
+  Future<String?> updateOwnStudentProfile({
+    required String phone,
+    required String prodi,
+  }) async {
+    final user = _currentUser;
+    if (user == null || !user.isMahasiswa) {
+      return 'Hanya akun mahasiswa yang dapat mengubah data ini.';
+    }
+    final cleanPhone = phone.trim();
+    final cleanProdi = prodi.trim();
+    final digits = cleanPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 9) {
+      return 'Nomor telepon minimal 9 digit.';
+    }
+    if (cleanProdi.isEmpty) {
+      return 'Program studi wajib dipilih.';
+    }
+
+    await _dbQueue;
+    try {
+      await _db.updateOwnStudentProfile(
+        id: user.id,
+        phone: cleanPhone,
+        prodi: cleanProdi,
+      );
+      user.phone = cleanPhone;
+      user.prodi = cleanProdi;
+      _lastDbError = null;
+      notifyListeners();
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase update own profile error: $e');
+      return 'Gagal menyimpan data diri. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
+  /// Mahasiswa menghapus akun miliknya sendiri secara permanen (verifikasi password).
+  /// Mengembalikan null jika berhasil (dan langsung logout), atau pesan error jika gagal.
+  Future<String?> deleteOwnStudentAccount(String password) async {
+    final user = _currentUser;
+    if (user == null || !user.isMahasiswa) {
+      return 'Hanya akun mahasiswa yang dapat dihapus secara mandiri.';
+    }
+    final cleanPassword = password.trim();
+    if (cleanPassword.isEmpty) {
+      return 'Password saat ini wajib diisi untuk konfirmasi.';
+    }
+
+    await _dbQueue;
+    try {
+      await _db.deleteOwnStudentAccount(cleanPassword);
+      logout();
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase delete own account error: $e');
+      return 'Gagal menghapus akun. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
+  // Data mahasiswa bersifat read-only bagi admin (mahasiswa mendaftar mandiri lewat Sign Up).
   Future<bool> addStudent({
     required String name,
     required String nim,
     required String prodi,
   }) async {
-    if (!_isAdmin) return false;
-    final cleanNim = nim.trim();
-    if (cleanNim.isEmpty) return false;
-    final exists = _users.any(
-      (u) =>
-          u.username.toLowerCase() == cleanNim.toLowerCase() ||
-          (u.nim != null && u.nim!.toLowerCase() == cleanNim.toLowerCase()),
-    );
-    if (exists) return false;
-
-    // Password awal adalah NIM
-    final id = await _createAccount(
-      username: cleanNim,
-      password: cleanNim,
-      role: UserRole.mahasiswa,
-      name: name.trim(),
-      prodi: prodi.trim(),
-    );
-    if (id == null) return false;
-
-    _users.add(AppUser(
-      id: id,
-      username: cleanNim,
-      role: UserRole.mahasiswa,
-      name: name.trim(),
-      nim: cleanNim,
-      prodi: prodi.trim(),
-    ));
-    notifyListeners();
-    return true;
+    return false;
   }
 
   Future<String?> _createAccount({
@@ -434,6 +656,7 @@ class FacilityRepository extends ChangeNotifier {
     required String name,
     String? prodi,
   }) async {
+    if (role != UserRole.teknisi) return null;
     await _dbQueue;
     try {
       return await _db.createAccount(
@@ -459,36 +682,8 @@ class FacilityRepository extends ChangeNotifier {
     required String prodi,
     String? newPassword,
   }) {
-    if (!_isAdmin) return false;
-    final student = _users.where((u) => u.id == id).firstOrNull;
-    if (student == null) return false;
-
-    final cleanPass = newPassword?.trim();
-    if (cleanPass != null && cleanPass.isNotEmpty && cleanPass.length < minPasswordLength) {
-      return false;
-    }
-
-    final cleanName = name.trim();
-    if (cleanName.isEmpty) return false;
-    final oldName = student.name;
-    student.name = cleanName;
-    student.prodi = prodi.trim();
-    _enqueueDbWrite(() => _db.updateProfile(student));
-    if (cleanPass != null && cleanPass.isNotEmpty) {
-      _enqueueDbWrite(() => _db.setAccountPassword(student.id, cleanPass));
-    }
-
-    if (student.nim != null && cleanName != oldName) {
-      for (final report in _reports) {
-        if (report.reporterNim == student.nim) {
-          report.reporterName = cleanName;
-        }
-      }
-      _enqueueDbWrite(() => _db.syncReporterName(student.nim!, cleanName));
-    }
-
-    notifyListeners();
-    return true;
+    // Admin hanya boleh melihat data mahasiswa, tidak boleh mengubahnya.
+    return false;
   }
 
   Future<bool> addTechnician({
@@ -498,19 +693,20 @@ class FacilityRepository extends ChangeNotifier {
     String? initialPassword,
   }) async {
     if (!_isAdmin) return false;
-    final cleanId = employeeId.trim();
+    final cleanId = employeeId.trim().toLowerCase();
     final cleanName = name.trim();
-    if (cleanId.isEmpty || cleanName.isEmpty) return false;
+    if (cleanId.length < 3 || cleanName.isEmpty) return false;
     final exists = _users.any(
       (u) =>
-          u.username.toLowerCase() == cleanId.toLowerCase() ||
-          (u.nim != null && u.nim!.toLowerCase() == cleanId.toLowerCase()),
+          u.username.toLowerCase() == cleanId ||
+          (u.nim != null && u.nim!.toLowerCase() == cleanId),
     );
     if (exists) return false;
 
     final rawPass = (initialPassword != null && initialPassword.trim().length >= minPasswordLength)
         ? initialPassword.trim()
-        : cleanId;
+        : (cleanId.length >= minPasswordLength ? cleanId : '');
+    if (rawPass.length < minPasswordLength) return false;
     final cleanSpecialty = specialty.trim().isEmpty ? null : specialty.trim();
     final id = await _createAccount(
       username: cleanId,
@@ -561,12 +757,11 @@ class FacilityRepository extends ChangeNotifier {
     return true;
   }
 
-  bool setStudentPassword(String id, String newPassword) =>
-      setAccountPassword(id, newPassword);
+  bool setStudentPassword(String id, String newPassword) => false;
 
   bool setAccountPassword(String id, String newPassword) {
     if (!_isAdmin) return false;
-    final target = _users.where((u) => u.id == id).firstOrNull;
+    final target = _users.where((u) => u.id == id && u.isTeknisi).firstOrNull;
     if (target == null) return false;
     final cleanPass = newPassword.trim();
     if (cleanPass.length < minPasswordLength) return false;
@@ -575,24 +770,30 @@ class FacilityRepository extends ChangeNotifier {
     return true;
   }
 
-  bool resetStudentPassword(String id) => resetAccountPassword(id);
+  bool resetStudentPassword(String id) => false;
 
   bool resetAccountPassword(String id) {
     if (!_isAdmin) return false;
-    final target = _users.where((u) => u.id == id).firstOrNull;
+    final target = _users.where((u) => u.id == id && u.isTeknisi).firstOrNull;
     if (target == null) return false;
-    final defaultPass = target.nim ?? target.username;
+    final defaultPass = target.username.trim();
+    if (defaultPass.length < minPasswordLength) {
+      _lastDbError =
+          'Username teknisi kurang dari $minPasswordLength karakter. Gunakan menu Ganti Password untuk menentukan password baru.';
+      notifyListeners();
+      return false;
+    }
     _enqueueDbWrite(() => _db.setAccountPassword(id, defaultPass));
     notifyListeners();
     return true;
   }
 
-  void deleteStudent(String id) => deleteAccount(id);
+  void deleteStudent(String id) {}
 
   void deleteAccount(String id) {
     if (!_isAdmin) return;
-    final target = _users.where((u) => u.id == id).firstOrNull;
-    if (target == null || target.isAdmin || target.id == _currentUser?.id) return;
+    final target = _users.where((u) => u.id == id && u.isTeknisi).firstOrNull;
+    if (target == null || target.id == _currentUser?.id) return;
     _users.removeWhere((u) => u.id == id);
     _enqueueDbWrite(() => _db.deleteAccount(id));
     notifyListeners();
@@ -1075,6 +1276,9 @@ class FacilityRepository extends ChangeNotifier {
   }) {
     final report = _reports.where((r) => r.id == reportId).firstOrNull;
     if (report == null || !isReportOwner(report)) return false;
+    if (report.status != ReportStatus.selesai || report.isStudentConfirmed) return false;
+    final cleanComment = comment.trim();
+    if (rating < 1 || rating > 5 || cleanComment.isEmpty) return false;
     final now = DateTime.now();
 
     report.status = ReportStatus.selesai;
@@ -1082,7 +1286,7 @@ class FacilityRepository extends ChangeNotifier {
     report.resolvedAt = now;
     report.updatedAt = now;
     report.rating = rating;
-    report.ratingComment = comment;
+    report.ratingComment = cleanComment;
 
     final studentName = _currentUser!.name;
 
@@ -1090,7 +1294,7 @@ class FacilityRepository extends ChangeNotifier {
       status: ReportStatus.selesai,
       actor: studentName,
       role: 'Mahasiswa Pelapor',
-      note: 'Dikonfirmasi selesai oleh mahasiswa dengan rating $rating bintang: "$comment"',
+      note: 'Dikonfirmasi selesai oleh mahasiswa dengan rating $rating bintang: "$cleanComment"',
       timestamp: now,
     );
     report.timeline.add(timelineEntry);
@@ -1099,7 +1303,7 @@ class FacilityRepository extends ChangeNotifier {
       id: _nextId('notif_rate'),
       reportCode: report.code,
       title: 'Laporan ${report.code} Ditutup Pelapor',
-      message: '$studentName mengonfirmasi selesai ($rating/5 bintang): "$comment"',
+      message: '$studentName mengonfirmasi selesai ($rating/5 bintang): "$cleanComment"',
       timestamp: now,
       recipientScope: 'admin',
       isPopupShown: false,
@@ -1119,10 +1323,12 @@ class FacilityRepository extends ChangeNotifier {
   }) {
     final report = _reports.where((r) => r.id == reportId).firstOrNull;
     if (report == null || !isReportOwner(report)) return false;
+    final cleanComment = comment.trim();
+    if (rating < 1 || rating > 5 || cleanComment.isEmpty) return false;
     final now = DateTime.now();
 
     report.rating = rating;
-    report.ratingComment = comment;
+    report.ratingComment = cleanComment;
     report.updatedAt = now;
 
     final studentName = _currentUser!.name;
@@ -1131,7 +1337,7 @@ class FacilityRepository extends ChangeNotifier {
       status: report.status,
       actor: studentName,
       role: 'Mahasiswa Pelapor',
-      note: 'Ulasan kepuasan fasilitas ($rating bintang): "$comment"',
+      note: 'Ulasan kepuasan fasilitas ($rating bintang): "$cleanComment"',
       timestamp: now,
     );
     report.timeline.add(timelineEntry);
@@ -1140,7 +1346,7 @@ class FacilityRepository extends ChangeNotifier {
       id: _nextId('notif_rate'),
       reportCode: report.code,
       title: 'Ulasan Baru ${report.code}',
-      message: '$studentName memberi $rating/5 bintang: "$comment"',
+      message: '$studentName memberi $rating/5 bintang: "$cleanComment"',
       timestamp: now,
       recipientScope: 'admin',
       isPopupShown: false,
@@ -1159,6 +1365,9 @@ class FacilityRepository extends ChangeNotifier {
   }) {
     final report = _reports.where((r) => r.id == reportId).firstOrNull;
     if (report == null || !isReportOwner(report)) return false;
+    if (report.status != ReportStatus.selesai || report.isStudentConfirmed) return false;
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) return false;
     final now = DateTime.now();
 
     report.status = ReportStatus.diproses;
@@ -1172,7 +1381,7 @@ class FacilityRepository extends ChangeNotifier {
       status: ReportStatus.diproses,
       actor: studentName,
       role: 'Mahasiswa Pelapor',
-      note: 'Laporan dibuka kembali oleh pelapor (Reopen). Alasan: $reason',
+      note: 'Laporan dibuka kembali oleh pelapor (Reopen). Alasan: $cleanReason',
       timestamp: now,
     );
     report.timeline.add(timelineEntry);
@@ -1182,7 +1391,7 @@ class FacilityRepository extends ChangeNotifier {
         id: _nextId('notif_reopen'),
         reportCode: report.code,
         title: 'Laporan ${report.code} Dibuka Kembali',
-        message: '$studentName mengajukan reopen: $reason',
+        message: '$studentName mengajukan reopen: $cleanReason',
         timestamp: now,
         recipientScope: 'admin',
         isPopupShown: false,
@@ -1191,7 +1400,7 @@ class FacilityRepository extends ChangeNotifier {
         id: _nextId('notif_reopen_tech'),
         reportCode: report.code,
         title: 'Reopen Tugas ${report.code}',
-        message: '$studentName mengajukan perbaikan ulang: $reason',
+        message: '$studentName mengajukan perbaikan ulang: $cleanReason',
         timestamp: now,
         recipientScope: 'teknisi',
         isPopupShown: false,

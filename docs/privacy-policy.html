@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kebijakan Privasi - TechnoCare Universitas Mulia</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a class="brand" href="index.html">TechnoCare Universitas Mulia</a>
+      <nav aria-label="Navigasi dokumen">
+        <a href="privacy-policy.html" aria-current="page">Kebijakan Privasi</a>
+        <a href="delete-account.html">Hapus Akun</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <article>
+      <h1>Kebijakan Privasi (Privacy Policy)</h1>
+      <p class="meta">Berlaku mulai: 7 Desember 2026 &middot; Paket aplikasi: <code>id.ac.universitasmulia.technocare</code></p>
+
+      <p>
+        Kebijakan Privasi ini menjelaskan bagaimana aplikasi <strong>TechnoCare Universitas Mulia</strong>
+        mengumpulkan, menggunakan, menyimpan, dan melindungi informasi pengguna saat memakai layanan
+        pelaporan dan pemantauan fasilitas kampus.
+      </p>
+
+      <h2>1. Data yang Dikumpulkan</h2>
+      <p>TechnoCare hanya mengumpulkan data yang dibutuhkan agar layanan pelaporan fasilitas berfungsi:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Jenis Data</th>
+            <th>Tujuan Penggunaan</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Identitas Akun</strong> (Nama lengkap, NIM, Program Studi, email kampus <code>@students.universitasmulia.ac.id</code>, nomor telepon)</td>
+            <td>Autentikasi akun, verifikasi OTP email kampus, pemulihan password, dan identifikasi pelapor fasilitas.</td>
+          </tr>
+          <tr>
+            <td><strong>Data Laporan Fasilitas</strong> (Gedung, ruangan, kategori kerusakan, judul, deskripsi, foto bukti, ulasan kepuasan)</td>
+            <td>Memproses perbaikan oleh Admin Sarpras dan Teknisi serta menampilkan status penanganan secara transparan.</td>
+          </tr>
+          <tr>
+            <td><strong>Preferensi Lokal Perangkat</strong> (Pilihan "Ingat Login" dan username terakhir)</td>
+            <td>Mempermudah login di perangkat pengguna. Password tidak pernah disimpan dalam bentuk teks biasa di perangkat.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>2. Izin Perangkat (Device Permissions)</h2>
+      <ul>
+        <li><strong>Internet:</strong> digunakan untuk komunikasi terenkripsi dengan server backend Supabase.</li>
+        <li><strong>Kamera &amp; Galeri Foto:</strong> hanya diakses ketika pengguna secara sadar memilih untuk melampirkan foto kerusakan atau foto bukti perbaikan.</li>
+        <li><strong>Notifikasi:</strong> digunakan untuk menampilkan pemberitahuan pembaruan status laporan di perangkat pengguna.</li>
+      </ul>
+
+      <h2>3. Penyimpanan, Keamanan, dan Berbagi Data</h2>
+      <ul>
+        <li>Seluruh data akun, laporan, dan file foto disimpan pada layanan cloud <strong>Supabase</strong> dengan enkripsi saat transmisi (HTTPS/TLS) dan pembatasan akses berbasis peran (<em>Row Level Security</em>).</li>
+        <li>Profil pribadi mahasiswa (email dan nomor telepon) tidak dapat dilihat oleh mahasiswa lain.</li>
+        <li>TechnoCare <strong>tidak menampilkan iklan</strong> dan <strong>tidak menjual, menyewakan, atau membagikan data pengguna</strong> kepada pihak ketiga di luar kebutuhan operasional layanan fasilitas kampus.</li>
+      </ul>
+
+      <h2>4. Hak Pengguna &amp; Penghapusan Akun</h2>
+      <p>
+        Mahasiswa dapat memperbarui nomor telepon dan program studi melalui menu <strong>Profil &rarr; Edit Data Diri</strong>,
+        mengubah kata sandi melalui <strong>Profil &rarr; Ubah Password</strong>, atau menghapus akun secara permanen
+        melalui <strong>Profil &rarr; Hapus Akun</strong>.
+      </p>
+      <p>
+        Panduan lengkap penghapusan akun tersedia di halaman
+        <a href="delete-account.html">Penghapusan Akun &amp; Data</a>.
+      </p>
+
+      <h2>5. Summary in English (For Google Play Review)</h2>
+      <div class="notice">
+        <strong>TechnoCare Universitas Mulia</strong> collects student account details (full name, student ID/NIM,
+        study program, university email, phone number) and user-submitted facility issue reports (location,
+        description, photos, and feedback ratings) strictly to provide campus facility reporting and maintenance
+        tracking. All data is transmitted over HTTPS and stored in Supabase with Row Level Security. Data is never
+        sold or used for advertising. Users can delete their account directly inside the app under
+        <strong>Profile &rarr; Hapus Akun</strong> or via <a href="delete-account.html">the Account Deletion page</a>.
+      </div>
+
+      <h2>6. Kontak Pengembang</h2>
+      <p>
+        Jika ada pertanyaan mengenai privasi atau keamanan data pada aplikasi TechnoCare, silakan hubungi
+        pengembang melalui repositori proyek resmi di
+        <a href="https://github.com/FaridNR/TechnoCare/issues" rel="noopener">github.com/FaridNR/TechnoCare/issues</a>.
+      </p>
+    </article>
+  </main>
+
+  <footer>
+    TechnoCare Universitas Mulia &middot; <a href="delete-account.html">Panduan Penghapusan Akun</a>
+  </footer>
+</body>
+</html>
+

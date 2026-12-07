@@ -240,6 +240,7 @@ class ReportTicketCard extends StatelessWidget {
                 _TicketProgressBar(
                   status: report.status,
                   isStudentConfirmed: report.isStudentConfirmed,
+                  isCancelledByStudent: report.isCancelledByStudent,
                 ),
               ],
               if (showUnratedHint &&
@@ -379,10 +380,12 @@ class _MetaTag extends StatelessWidget {
 class _TicketProgressBar extends StatefulWidget {
   final ReportStatus status;
   final bool isStudentConfirmed;
+  final bool isCancelledByStudent;
 
   const _TicketProgressBar({
     required this.status,
     required this.isStudentConfirmed,
+    this.isCancelledByStudent = false,
   });
 
   @override
@@ -448,14 +451,14 @@ class _TicketProgressBarState extends State<_TicketProgressBar>
           color: const Color(0xFFFEE2E2),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cancel_outlined, size: 14, color: AppTheme.urgentRed),
-            SizedBox(width: 6),
+            const Icon(Icons.cancel_outlined, size: 14, color: AppTheme.urgentRed),
+            const SizedBox(width: 6),
             Text(
-              'Ditolak Sarpras',
-              style: TextStyle(
+              widget.isCancelledByStudent ? 'Dibatalkan Pelapor' : 'Ditolak Sarpras',
+              style: const TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.urgentRed,
