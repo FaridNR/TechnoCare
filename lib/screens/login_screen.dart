@@ -637,31 +637,11 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              key: const Key('login_submit_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryDark,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 2,
-                shadowColor: AppTheme.primary.withValues(alpha: 0.35),
-              ),
-              onPressed: _isSubmitting ? null : _handleLogin,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                    )
-                  : const Text(
-                      'Login',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-            ),
+          _TactileAuthButton(
+            key: const Key('login_submit_button'),
+            label: 'Login',
+            isLoading: _isSubmitting,
+            onPressed: _isSubmitting ? null : _handleLogin,
           ),
           const SizedBox(height: 14),
           Row(
@@ -690,77 +670,12 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildSignUpStepper(int activeStep) {
-    const labels = ['Email', 'OTP', 'Data Diri'];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < labels.length; i++) ...[
-          if (i > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Container(
-                width: 24,
-                height: 2,
-                color: i < activeStep ? AppTheme.primary : AppTheme.border,
-              ),
-            ),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: (i + 1) < activeStep
-                        ? AppTheme.primary
-                        : ((i + 1) == activeStep ? AppTheme.primaryDark : AppTheme.surfaceMuted),
-                    border: Border.all(
-                      color: (i + 1) <= activeStep ? AppTheme.primaryDark : AppTheme.border,
-                    ),
-                  ),
-                  child: (i + 1) < activeStep
-                      ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
-                      : Text(
-                          '${i + 1}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: (i + 1) == activeStep ? Colors.white : AppTheme.textSecondary,
-                          ),
-                        ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  labels[i],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: (i + 1) == activeStep ? FontWeight.w700 : FontWeight.w500,
-                    color: (i + 1) <= activeStep ? AppTheme.textPrimary : AppTheme.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
   Widget _buildSignUpForm() {
     return Form(
       key: _signUpFormKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildSignUpStepper(1),
-          const SizedBox(height: 16),
           const Text(
             'Verifikasi Email Kampus',
             style: TextStyle(
@@ -771,7 +686,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Daftarkan email resmi kampusmu terlebih dahulu. Setelah kode OTP diverifikasi, kamu akan mengisi data diri dan membuat password.',
+            'Daftarkan email resmi kampusmu terlebih dahulu dan verifikasi dengan kode OTP',
             style: TextStyle(
               fontSize: 12.5,
               color: AppTheme.textSecondary,
@@ -801,31 +716,11 @@ class _LoginScreenState extends State<LoginScreen> {
             },
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              key: const Key('signup_submit_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryDark,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 2,
-                shadowColor: AppTheme.primary.withValues(alpha: 0.35),
-              ),
-              onPressed: _isSubmitting ? null : _handleSignUp,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                    )
-                  : const Text(
-                      'Kirim Kode OTP',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-            ),
+          _TactileAuthButton(
+            key: const Key('signup_submit_button'),
+            label: 'Kirim Kode OTP',
+            isLoading: _isSubmitting,
+            onPressed: _isSubmitting ? null : _handleSignUp,
           ),
           const SizedBox(height: 10),
           const Text(
@@ -847,8 +742,6 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildSignUpStepper(3),
-          const SizedBox(height: 16),
           const Text(
             'Lengkapi Data Diri',
             textAlign: TextAlign.center,
@@ -1046,31 +939,11 @@ class _LoginScreenState extends State<LoginScreen> {
             },
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              key: const Key('complete_profile_submit_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryDark,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 2,
-                shadowColor: AppTheme.primary.withValues(alpha: 0.35),
-              ),
-              onPressed: _isSubmitting ? null : _handleCompleteProfile,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                    )
-                  : const Text(
-                      'Selesaikan Pendaftaran',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-            ),
+          _TactileAuthButton(
+            key: const Key('complete_profile_submit_button'),
+            label: 'Selesaikan Pendaftaran',
+            isLoading: _isSubmitting,
+            onPressed: _isSubmitting ? null : _handleCompleteProfile,
           ),
           const SizedBox(height: 8),
           TextButton(
@@ -1093,8 +966,6 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildSignUpStepper(2),
-          const SizedBox(height: 16),
           const Text(
             'Verifikasi Email Kampus',
             textAlign: TextAlign.center,
@@ -1166,29 +1037,11 @@ class _LoginScreenState extends State<LoginScreen> {
             },
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              key: const Key('otp_verify_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryDark,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              onPressed: _isSubmitting ? null : _handleVerifyOtp,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                    )
-                  : const Text(
-                      'Verifikasi OTP',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-            ),
+          _TactileAuthButton(
+            key: const Key('otp_verify_button'),
+            label: 'Verifikasi OTP',
+            isLoading: _isSubmitting,
+            onPressed: _isSubmitting ? null : _handleVerifyOtp,
           ),
           const SizedBox(height: 12),
           TextButton(
@@ -1289,23 +1142,11 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
-              height: 46,
-              child: OutlinedButton(
-                key: const Key('forgot_verify_otp_button'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.primaryDark,
-                  side: const BorderSide(color: AppTheme.primaryDark, width: 1.3),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: _isSubmitting ? null : _handleVerifyRecoveryOtp,
-                child: const Text(
-                  'Verifikasi Kode OTP Reset',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                ),
-              ),
+            _TactileAuthButton(
+              key: const Key('forgot_verify_otp_button'),
+              label: 'Verifikasi Kode OTP Reset',
+              isSecondary: true,
+              onPressed: _isSubmitting ? null : _handleVerifyRecoveryOtp,
             ),
             const SizedBox(height: 16),
           ],
@@ -1331,29 +1172,11 @@ class _LoginScreenState extends State<LoginScreen> {
             },
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              key: const Key('forgot_submit_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryDark,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              onPressed: _isSubmitting ? null : _handleForgotPassword,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                    )
-                  : Text(
-                      _resetLinkSent ? 'Kirim Ulang Link Reset' : 'Kirim Link Reset Password',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-            ),
+          _TactileAuthButton(
+            key: const Key('forgot_submit_button'),
+            label: _resetLinkSent ? 'Kirim Ulang Link Reset' : 'Kirim Link Reset Password',
+            isLoading: _isSubmitting,
+            onPressed: _isSubmitting ? null : _handleForgotPassword,
           ),
           const SizedBox(height: 10),
           TextButton(
@@ -1544,29 +1367,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         },
                       ),
                       const SizedBox(height: 18),
-                      SizedBox(
-                        height: 50,
-                        child: ElevatedButton(
-                          key: const Key('recovery_save_button'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryDark,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed: _isSaving ? null : _handleSave,
-                          child: _isSaving
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                                )
-                              : const Text(
-                                  'Simpan Password Baru',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                                ),
-                        ),
+                      _TactileAuthButton(
+                        key: const Key('recovery_save_button'),
+                        label: 'Simpan Password Baru',
+                        isLoading: _isSaving,
+                        onPressed: _isSaving ? null : _handleSave,
                       ),
                       const SizedBox(height: 10),
                       TextButton(
@@ -1580,6 +1385,135 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     ],
                   ),
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tombol autentikasi taktil bergaya mengambang 3D yang turun saat ditekan.
+class _TactileAuthButton extends StatefulWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+  final bool isSecondary;
+
+  const _TactileAuthButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.isSecondary = false,
+  });
+
+  @override
+  State<_TactileAuthButton> createState() => _TactileAuthButtonState();
+}
+
+class _TactileAuthButtonState extends State<_TactileAuthButton> {
+  bool _isPressed = false;
+
+  void _setPressed(bool value) {
+    if (_isPressed == value) return;
+    setState(() => _isPressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null && !widget.isLoading;
+    final depth = widget.isSecondary ? 3.0 : 4.0;
+    final faceHeight = widget.isSecondary ? 46.0 : 50.0;
+    final depressed = _isPressed || !enabled;
+    final radius = BorderRadius.circular(widget.isSecondary ? 14 : 16);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 90);
+
+    final Color faceColor = widget.isSecondary
+        ? (enabled ? AppTheme.surface : AppTheme.surfaceMuted)
+        : (enabled ? AppTheme.primary : AppTheme.primary.withValues(alpha: 0.55));
+    final Color ledgeColor = widget.isSecondary
+        ? AppTheme.primaryDark
+        : const Color(0xFF0A361B);
+    final Color textColor = widget.isSecondary ? AppTheme.primaryDark : Colors.white;
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: depth),
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          height: faceHeight,
+          transform: Matrix4.translationValues(0, depressed ? depth : 0, 0),
+          decoration: BoxDecoration(
+            color: faceColor,
+            borderRadius: radius,
+            border: widget.isSecondary
+                ? Border.all(color: AppTheme.primaryDark, width: 1.4)
+                : Border.all(color: Colors.white.withValues(alpha: 0.16), width: 1),
+            boxShadow: [
+              if (!depressed)
+                BoxShadow(
+                  color: ledgeColor,
+                  offset: Offset(0, depth),
+                  blurRadius: 0,
+                ),
+              BoxShadow(
+                color: AppTheme.primaryDark.withValues(
+                  alpha: depressed
+                      ? 0.08
+                      : (widget.isSecondary ? 0.14 : 0.28),
+                ),
+                offset: Offset(0, depressed ? 1 : (widget.isSecondary ? 6 : 9)),
+                blurRadius: depressed ? 3 : (widget.isSecondary ? 10 : 16),
+                spreadRadius: -2,
+              ),
+            ],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: radius,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              borderRadius: radius,
+              splashColor: textColor.withValues(alpha: 0.14),
+              highlightColor: Colors.transparent,
+              onTapDown: enabled
+                  ? (_) {
+                      HapticFeedback.lightImpact();
+                      _setPressed(true);
+                    }
+                  : null,
+              onTapUp: enabled ? (_) => _setPressed(false) : null,
+              onTapCancel: enabled ? () => _setPressed(false) : null,
+              onHighlightChanged: enabled ? _setPressed : null,
+              onTap: enabled ? widget.onPressed : null,
+              child: Center(
+                child: widget.isLoading
+                    ? SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: textColor,
+                        ),
+                      )
+                    : Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: widget.isSecondary ? 14 : 15,
+                          fontWeight: FontWeight.bold,
+                          color: textColor,
+                        ),
+                      ),
               ),
             ),
           ),
