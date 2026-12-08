@@ -210,8 +210,6 @@ class FacilityReport {
         proofPhotos = proofPhotos != null ? List<String>.from(proofPhotos) : <String>[],
         supporterNims = supporterNims != null ? List<String>.from(supporterNims) : <String>[];
 
-  String get locationString => '$building - $room';
-
   bool get isWaitingStudentConfirmation =>
       status == ReportStatus.selesai && !isStudentConfirmed;
 

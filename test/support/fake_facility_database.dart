@@ -93,6 +93,7 @@ class FakeFacilityDatabase implements FacilityDatabase {
   final FakeServer server;
   String? _sessionUserId;
   String? _recoveryUserId;
+  String? _pendingProfileEmail;
   VoidCallback? _subscription;
   VoidCallback? _recoveryListener;
 
@@ -154,24 +155,70 @@ class FakeFacilityDatabase implements FacilityDatabase {
   }
 
   @override
-  Future<void> signUpStudent({
-    required String name,
-    required String nim,
-    required String prodi,
-    required String email,
-    required String phone,
-    required String password,
-  }) async {
+  Future<void> requestStudentSignupOtp(String email) async {
     await _network();
     final cleanEmail = email.trim().toLowerCase();
-    final cleanNim = nim.trim();
     if (!isCampusStudentEmail(cleanEmail)) {
       throw const BackendException(
         'Pendaftaran hanya diizinkan menggunakan email kampus @$studentEmailDomain.',
       );
     }
     if (server.users.any((u) => u.email?.toLowerCase() == cleanEmail)) {
-      throw const BackendException('Email kampus ini sudah terdaftar. Silakan login atau reset password.');
+      throw const BackendException(
+        'Email kampus ini sudah terdaftar. Silakan login atau reset password.',
+      );
+    }
+    if (server.pendingOtpByEmail.containsKey(cleanEmail)) {
+      server.resendOtpCount += 1;
+    }
+    server.pendingOtpByEmail[cleanEmail] = '123456';
+  }
+
+  @override
+  Future<String?> verifyStudentSignupEmailOtp({
+    required String email,
+    required String token,
+  }) async {
+    await _network();
+    final cleanEmail = email.trim().toLowerCase();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      throw const BackendException(
+        'Pendaftaran hanya diizinkan menggunakan email kampus @$studentEmailDomain.',
+      );
+    }
+    final expected = server.pendingOtpByEmail[cleanEmail];
+    if (expected == null || expected != token.trim()) {
+      throw const BackendException(
+        'Kode OTP salah atau sudah kedaluwarsa. Periksa email kampusmu atau kirim ulang OTP.',
+      );
+    }
+    server.pendingOtpByEmail.remove(cleanEmail);
+    final existing = server.users.where((u) => u.email?.toLowerCase() == cleanEmail).firstOrNull;
+    if (existing != null) {
+      _sessionUserId = existing.id;
+      _pendingProfileEmail = null;
+      return existing.id;
+    }
+    _pendingProfileEmail = cleanEmail;
+    return null;
+  }
+
+  @override
+  Future<String> completeStudentSignupProfile({
+    required String name,
+    required String nim,
+    required String prodi,
+    required String phone,
+    required String password,
+  }) async {
+    await _network();
+    final cleanEmail = _pendingProfileEmail;
+    if (cleanEmail == null || !isCampusStudentEmail(cleanEmail)) {
+      throw const BackendException('Sesi verifikasi email berakhir. Silakan ulangi verifikasi OTP.');
+    }
+    final cleanNim = nim.trim();
+    if (server.users.any((u) => u.email?.toLowerCase() == cleanEmail)) {
+      throw const BackendException('Profil mahasiswa sudah terdaftar.');
     }
     if (server.users.any(
       (u) =>
@@ -180,7 +227,6 @@ class FakeFacilityDatabase implements FacilityDatabase {
     )) {
       throw const BackendException('NIM sudah terdaftar di TechnoCare.');
     }
-
     server._accountSeq += 1;
     final id = 'u_student_${server._accountSeq}';
     server.passwords[cleanNim.toLowerCase()] = password;
@@ -194,27 +240,10 @@ class FakeFacilityDatabase implements FacilityDatabase {
       email: cleanEmail,
       phone: phone.trim(),
     ));
-    server.pendingOtpByEmail[cleanEmail] = '123456';
+    _sessionUserId = id;
+    _pendingProfileEmail = null;
     server._changed();
-  }
-
-  @override
-  Future<String?> verifySignupOtp({
-    required String email,
-    required String token,
-  }) async {
-    await _network();
-    final cleanEmail = email.trim().toLowerCase();
-    final expected = server.pendingOtpByEmail[cleanEmail];
-    if (expected == null || expected != token.trim()) {
-      throw const BackendException(
-        'Kode OTP salah atau sudah kedaluwarsa. Periksa email kampusmu atau kirim ulang OTP.',
-      );
-    }
-    server.pendingOtpByEmail.remove(cleanEmail);
-    final user = server.users.where((u) => u.email?.toLowerCase() == cleanEmail).firstOrNull;
-    _sessionUserId = user?.id;
-    return user?.id;
+    return id;
   }
 
   @override
@@ -278,6 +307,9 @@ class FakeFacilityDatabase implements FacilityDatabase {
       throw const BackendException('Sesi pemulihan password tidak ditemukan.');
     }
     final user = server.users.firstWhere((u) => u.id == targetId);
+    if (server.passwords[user.username.toLowerCase()] == newPassword) {
+      throw const BackendException('Password baru harus berbeda dari password saat ini.');
+    }
     server.passwords[user.username.toLowerCase()] = newPassword;
     _recoveryUserId = null;
     _sessionUserId = null;
@@ -287,6 +319,7 @@ class FakeFacilityDatabase implements FacilityDatabase {
   Future<void> signOut() async {
     _sessionUserId = null;
     _recoveryUserId = null;
+    _pendingProfileEmail = null;
   }
 
   @override
@@ -370,7 +403,7 @@ class FakeFacilityDatabase implements FacilityDatabase {
           resolvedAt: report.resolvedAt,
           rating: report.rating,
           ratingComment: report.ratingComment,
-          meTooCount: report.meTooCount,
+          meTooCount: isSupporter ? (report.meTooCount - 1).clamp(1, 999999) : report.meTooCount,
           supporterNims: nextSupporters,
           isStudentConfirmed: report.isStudentConfirmed,
           timeline: nextTimeline,
@@ -452,19 +485,20 @@ class FakeFacilityDatabase implements FacilityDatabase {
   }
 
   @override
-  Future<void> syncReporterName(String nim, String newName) async {
-    await _network();
-    for (final r in server.reports.where((r) => r.reporterNim == nim)) {
-      r.reporterName = newName;
-    }
-    server._changed();
-  }
-
-  @override
   Future<FacilityDatabaseSnapshot> loadAll() async {
     await _network();
-    final visibleUsers = _sessionUser.isMahasiswa
-        ? [_copyUser(_sessionUser)]
+    final sessionUser = server.users.where((u) => u.id == _sessionUserId).firstOrNull;
+    if (sessionUser == null) {
+      return const FacilityDatabaseSnapshot(
+        users: [],
+        buildings: [],
+        categories: [],
+        reports: [],
+        notifications: [],
+      );
+    }
+    final visibleUsers = sessionUser.isMahasiswa
+        ? [_copyUser(sessionUser)]
         : server.users.map(_copyUser).toList();
     return FacilityDatabaseSnapshot(
       users: visibleUsers,
@@ -554,6 +588,14 @@ class FakeFacilityDatabase implements FacilityDatabase {
       ..updatedAt = r.updatedAt
       ..resolvedAt = r.resolvedAt;
     if (asStaff) {
+      if (_sessionUser.isTeknisi &&
+          stored.assignedTechnician != null &&
+          stored.assignedTechnician!.trim().isNotEmpty &&
+          r.assignedTechnician != stored.assignedTechnician) {
+        throw const BackendException(
+          'Nama teknisi yang mengerjakan sudah terkunci dan tidak dapat diubah',
+        );
+      }
       stored.assignedTechnician = r.assignedTechnician;
       stored.proofPhotos
         ..clear()
@@ -618,7 +660,6 @@ class FakeFacilityDatabase implements FacilityDatabase {
     final sub = _subscription;
     if (sub != null) server._subscribers.remove(sub);
     _subscription = null;
-    server._clients.remove(this);
   }
 
   static AppUser _copyUser(AppUser u) => AppUser(

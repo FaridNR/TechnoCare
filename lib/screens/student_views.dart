@@ -99,7 +99,7 @@ class StudentHomeScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'NIM: ${user?.nim ?? "-"} • ${user?.prodi ?? "S1 Informatika"}',
+                                'NIM: ${user?.nim ?? "-"} • ${user?.prodi ?? "-"}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1049,7 +1049,7 @@ class StudentGuideScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppTheme.primaryContainer,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFA7F3D0)),
+                border: Border.all(color: AppTheme.mintAccent),
               ),
               child: const Icon(Icons.menu_book_rounded, color: AppTheme.primaryDark, size: 20),
             ),

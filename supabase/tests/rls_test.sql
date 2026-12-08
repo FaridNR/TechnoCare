@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(49);
+select plan(53);
 
 -- Akun uji internal (managed_by = admin agar melewati trigger pendaftaran publik mahasiswa)
 insert into auth.users (id, email, aud, role, raw_app_meta_data) values
@@ -43,28 +43,27 @@ select throws_ok(
      ) $$,
   '22023', null, 'regex email kampus menolak alamat ganda yang tidak valid');
 
-select throws_ok(
-  $$ insert into auth.users (id, email, aud, role, raw_user_meta_data) values (
-       '00000000-0000-0000-0000-0000000000e2',
-       'duplikat@students.universitasmulia.ac.id',
-       'authenticated',
-       'authenticated',
-       '{"name":"Duplikat NIM","nim":"9900001","prodi":"S1 Informatika","phone":"081299999998"}'::jsonb
-     ) $$,
-  '23505', null, 'pendaftaran publik dengan NIM duplikat ditolak');
-
--- Pendaftaran email kampus valid selalu mengunci role = mahasiswa walau metadata mengirim role = admin
+-- Pendaftaran publik belum terverifikasi OTP tidak boleh membuat baris public.profiles (anti-squatting)
 insert into auth.users (id, email, aud, role, raw_user_meta_data) values (
+  '00000000-0000-0000-0000-0000000000e2',
+  'squatter@students.universitasmulia.ac.id',
+  'authenticated',
+  'authenticated',
+  '{"name":"Squatter","nim":"9900001","prodi":"S1 Informatika","phone":"081299999998","role":"admin"}'::jsonb
+);
+select is(
+  (select count(*) from public.profiles where id = '00000000-0000-0000-0000-0000000000e2'),
+  0::bigint,
+  'pendaftaran publik belum terverifikasi OTP tidak membuat profil (anti-squatting NIM/email)'
+);
+
+-- Akun yang sudah verifikasi OTP (email_confirmed_at terisi) siap melengkapi profil via RPC
+insert into auth.users (id, email, aud, role, email_confirmed_at) values (
   '00000000-0000-0000-0000-0000000000e3',
   'mhsbaru@students.universitasmulia.ac.id',
   'authenticated',
   'authenticated',
-  '{"name":"Mahasiswa Baru","nim":"9900003","prodi":"S1 Hukum","phone":"081233334444","role":"admin"}'::jsonb
-);
-select is(
-  (select role from public.profiles where id = '00000000-0000-0000-0000-0000000000e3'),
-  'mahasiswa',
-  'pendaftaran publik mahasiswa mengabaikan upaya eskalasi role di metadata'
+  now()
 );
 
 create function pg_temp.login_as(p_id text) returns void language sql as $$
@@ -77,6 +76,23 @@ set local role authenticated;
 -- Akun tanpa profil (hasil sign up liar) tidak melihat data apa pun
 select pg_temp.login_as('00000000-0000-0000-0000-0000000000d1');
 select is((select count(*) from public.buildings), 0::bigint, 'akun tanpa profil tidak bisa membaca gedung');
+
+-- complete_student_profile menolak akun belum verifikasi OTP, menolak NIM duplikat, dan mengunci role=mahasiswa
+select pg_temp.login_as('00000000-0000-0000-0000-0000000000e2');
+select throws_ok(
+  $$ select public.complete_student_profile('Squatter', '9900099', 'S1 Informatika', '081299999998') $$,
+  '42501', null, 'complete_student_profile menolak akun yang belum verifikasi OTP');
+
+select pg_temp.login_as('00000000-0000-0000-0000-0000000000e3');
+select throws_ok(
+  $$ select public.complete_student_profile('Duplikat NIM', '9900001', 'S1 Informatika', '081233334444') $$,
+  '23505', null, 'complete_student_profile menolak NIM duplikat');
+select public.complete_student_profile('Mahasiswa Baru', '9900003', 'S1 Hukum', '081233334444');
+select is(
+  (select role from public.profiles where id = '00000000-0000-0000-0000-0000000000e3'),
+  'mahasiswa',
+  'complete_student_profile membuat profil mahasiswa setelah OTP terverifikasi'
+);
 
 -- Mahasiswa 1 membuat laporan; server menentukan kode dan status awal
 select pg_temp.login_as('00000000-0000-0000-0000-0000000000c1');
@@ -105,11 +121,13 @@ select throws_ok(
   $$ update public.profiles set nim = '9999999' where id = '00000000-0000-0000-0000-0000000000c1' $$,
   '42501', null, 'mahasiswa tidak bisa mengubah NIM miliknya');
 update public.profiles set phone = '081999999999' where id = '00000000-0000-0000-0000-0000000000c2';
+select pg_temp.login_as('00000000-0000-0000-0000-0000000000c2');
 select is(
   (select phone from public.profiles where id = '00000000-0000-0000-0000-0000000000c2'),
   '081200000002',
   'mahasiswa tidak bisa mengubah profil mahasiswa lain'
 );
+select pg_temp.login_as('00000000-0000-0000-0000-0000000000c1');
 
 -- Mahasiswa 1 mengirim nama/NIM palsu saat insert; server wajib menimpanya dengan profil asli (Poin 2)
 insert into public.reports (id, code, reporter_name, reporter_nim, category_id, category_name,
@@ -234,6 +252,9 @@ select throws_ok(
 update public.reports set status = 'diperbaiki', assigned_technician = 'Andi' where id = 'rep_uji_1';
 select is((select assigned_technician from public.reports where id = 'rep_uji_1'), 'Andi', 'teknisi bisa mengisi teknisi');
 select is((select me_too_count from public.reports where id = 'rep_uji_1'), 2, 'jumlah pendukung bertambah');
+select throws_ok(
+  $$ update public.reports set status = 'selesai', assigned_technician = 'Orang Lain' where id = 'rep_uji_1' $$,
+  '42501', null, 'nama teknisi terkunci dan tidak bisa diubah di tahap selanjutnya');
 update public.reports set status = 'selesai' where id = 'rep_uji_1';
 
 -- Mahasiswa 1 mengonfirmasi selesai, setelah itu tiket terkunci (tidak bisa reopen lagi)
@@ -271,6 +292,10 @@ select is(
 -- Poin 8: Helper RLS tidak lagi terekspos di schema public
 select is(to_regprocedure('public.app_role()'), null, 'public.app_role sudah dihapus dari schema public');
 select ok(to_regprocedure('private.app_role()') is not null, 'private.app_role aktif di schema private');
+select ok(
+  has_function_privilege('authenticated', 'public.complete_student_profile(text,text,text,text)'::regprocedure, 'EXECUTE'),
+  'authenticated dapat memanggil complete_student_profile setelah verifikasi OTP'
+);
 
 select * from finish();
 rollback;

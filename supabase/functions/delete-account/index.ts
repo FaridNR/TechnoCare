@@ -54,29 +54,13 @@ async function getRemainingLockSeconds(admin: AdminClient, key: string): Promise
 }
 
 async function recordDeleteFailure(admin: AdminClient, key: string): Promise<void> {
-  const now = new Date();
-  const { data: existing } = await admin
-    .from("auth_login_attempts")
-    .select("attempts, window_started_at")
-    .eq("key", key)
-    .maybeSingle();
-
-  const windowStart = existing?.window_started_at
-    ? new Date(existing.window_started_at as string)
-    : now;
-  const expired = now.getTime() - windowStart.getTime() > WINDOW_MS;
-  const nextAttempts = expired ? 1 : Number(existing?.attempts ?? 0) + 1;
-  const nextWindowStart = expired ? now : windowStart;
-  const lockedUntil = nextAttempts >= DEL_MAX_ATTEMPTS
-    ? new Date(now.getTime() + DEL_LOCK_MS).toISOString()
-    : null;
-
-  await admin.from("auth_login_attempts").upsert({
-    key,
-    attempts: nextAttempts >= DEL_MAX_ATTEMPTS ? 0 : nextAttempts,
-    window_started_at: nextWindowStart.toISOString(),
-    locked_until: lockedUntil,
+  const { error } = await admin.rpc("record_auth_attempt", {
+    p_key: key,
+    p_window_ms: WINDOW_MS,
+    p_max_attempts: DEL_MAX_ATTEMPTS,
+    p_lock_ms: DEL_LOCK_MS,
   });
+  if (error) console.error("record_auth_attempt error:", error.message);
 }
 
 Deno.serve(async (req) => {
@@ -186,7 +170,8 @@ Deno.serve(async (req) => {
     }
   }
 
-  await admin.rpc("revoke_user_sessions", { p_user_id: caller.id });
+  const { error: revokeErr } = await admin.rpc("revoke_user_sessions", { p_user_id: caller.id });
+  if (revokeErr) console.error("revoke_user_sessions error:", revokeErr.message);
   await admin.auth.admin.signOut(jwt, "global").catch(() => {});
 
   const { error: deleteErr } = await admin.auth.admin.deleteUser(caller.id);

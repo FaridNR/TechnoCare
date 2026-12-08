@@ -101,8 +101,10 @@ Future<void> showTechnicianClaimSheet({
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: techNameController,
+                  maxLength: 100,
                   decoration: const InputDecoration(
                     hintText: 'Masukkan nama teknisi...',
+                    counterText: '',
                     contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
                   validator: (val) =>
@@ -117,6 +119,7 @@ Future<void> showTechnicianClaimSheet({
                 TextFormField(
                   controller: noteController,
                   maxLines: 3,
+                  maxLength: 1500,
                   decoration: const InputDecoration(
                     hintText: 'Contoh: Menuju ruang terkait untuk memeriksa kerusakan dan suku cadang...',
                   ),
@@ -258,7 +261,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.primaryContainer,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppTheme.mintAccent),
                   ),
                   child: const Icon(Icons.engineering_rounded, color: AppTheme.primaryDark, size: 20),
                 ),
@@ -384,7 +387,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                                   decoration: BoxDecoration(
                                     color: AppTheme.primaryContainer,
                                     shape: BoxShape.circle,
-                                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                                    border: Border.all(color: AppTheme.mintAccent),
                                   ),
                                   child: const Icon(
                                     Icons.handyman_outlined,

@@ -140,7 +140,8 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.admin.updateUserById(id, { password });
       if (error) return reply(headers, { error: "Password gagal diganti." }, 400);
       // Cabut seluruh sesi & refresh token lama milik teknisi agar password baru langsung berlaku.
-      await admin.rpc("revoke_user_sessions", { p_user_id: id });
+      const { error: revokeErr } = await admin.rpc("revoke_user_sessions", { p_user_id: id });
+      if (revokeErr) console.error("revoke_user_sessions error:", revokeErr.message);
       return reply(headers, { ok: true });
     }
 
@@ -156,7 +157,8 @@ Deno.serve(async (req) => {
       if (target.role !== "teknisi") {
         return reply(headers, { error: "Admin hanya dapat menghapus akun teknisi." }, 403);
       }
-      await admin.rpc("revoke_user_sessions", { p_user_id: id });
+      const { error: revokeErr } = await admin.rpc("revoke_user_sessions", { p_user_id: id });
+      if (revokeErr) console.error("revoke_user_sessions error:", revokeErr.message);
       const { error } = await admin.auth.admin.deleteUser(id);
       if (error) return reply(headers, { error: "Akun gagal dihapus." }, 400);
       return reply(headers, { ok: true });

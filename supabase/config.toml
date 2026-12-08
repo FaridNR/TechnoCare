@@ -1,0 +1,17 @@
+# Konfigurasi Edge Functions TechnoCare.
+# auth-login dan auth-signup-otp dipanggil sebelum pengguna memiliki JWT sesi
+# (termasuk saat memakai sb_publishable_... key), sehingga verifikasi JWT gateway dinonaktifkan
+# dan validasi dilakukan penuh di dalam masing-masing function.
+
+[functions.auth-login]
+verify_jwt = false
+
+[functions.auth-signup-otp]
+verify_jwt = false
+
+[functions.admin-users]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+

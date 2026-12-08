@@ -12,6 +12,7 @@ enum _AuthViewMode {
   login,
   signUp,
   verifyOtp,
+  completeProfile,
   forgotPassword,
 }
 
@@ -38,6 +39,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _signUpPasswordController = TextEditingController();
   final _signUpConfirmPasswordController = TextEditingController();
   final _signUpFormKey = GlobalKey<FormState>();
+  final _completeProfileFormKey = GlobalKey<FormState>();
   String _selectedProdi = campusProdiList.first;
 
   // OTP controllers
@@ -69,6 +71,10 @@ class _LoginScreenState extends State<LoginScreen> {
       text: widget.repository.savedUsername ?? '',
     );
     _passwordController = TextEditingController();
+    if (widget.repository.isSignupProfilePending) {
+      _mode = _AuthViewMode.completeProfile;
+      _pendingOtpEmail = widget.repository.pendingSignupEmail ?? '';
+    }
     _loadPreferences();
   }
 
@@ -210,14 +216,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isSubmitting = true);
 
     final email = _emailController.text.trim().toLowerCase();
-    final error = await widget.repository.signUpStudent(
-      name: _nameController.text.trim(),
-      nim: _nimController.text.trim(),
-      prodi: _selectedProdi,
-      email: email,
-      phone: _phoneController.text.trim(),
-      password: _signUpPasswordController.text.trim(),
-    );
+    final error = await widget.repository.requestStudentSignupOtp(email);
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -252,7 +251,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() => _isSubmitting = true);
 
-    final error = await widget.repository.verifyStudentSignupOtp(
+    final error = await widget.repository.verifyStudentSignupEmailOtp(
       email: targetEmail,
       token: _otpController.text.trim(),
     );
@@ -265,7 +264,53 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    _showSnackBar('Verifikasi berhasil! Selamat datang di TechnoCare.', isError: false);
+    if (widget.repository.isLoggedIn) {
+      _showSnackBar('Verifikasi berhasil! Selamat datang di TechnoCare.', isError: false);
+      return;
+    }
+
+    setState(() {
+      _pendingOtpEmail = targetEmail;
+      _mode = _AuthViewMode.completeProfile;
+    });
+    _showSnackBar(
+      'Email terverifikasi! Lengkapi data diri dan buat password akunmu.',
+      isError: false,
+    );
+  }
+
+  Future<void> _handleCompleteProfile() async {
+    if (!_completeProfileFormKey.currentState!.validate() || _isSubmitting) return;
+    setState(() => _isSubmitting = true);
+
+    final error = await widget.repository.completeStudentSignupProfile(
+      name: _nameController.text.trim(),
+      nim: _nimController.text.trim(),
+      prodi: _selectedProdi,
+      phone: _phoneController.text.trim(),
+      password: _signUpPasswordController.text.trim(),
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (error != null) {
+      _showSnackBar(error);
+      return;
+    }
+
+    _showSnackBar('Pendaftaran selesai! Selamat datang di TechnoCare.', isError: false);
+  }
+
+  void _handleCancelCompleteProfile() {
+    widget.repository.cancelStudentSignupProfile();
+    setState(() {
+      _pendingOtpEmail = '';
+      _otpController.clear();
+      _signUpPasswordController.clear();
+      _signUpConfirmPasswordController.clear();
+      _mode = _AuthViewMode.login;
+    });
   }
 
   Future<void> _handleResendOtp() async {
@@ -645,12 +690,225 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Widget _buildSignUpStepper(int activeStep) {
+    const labels = ['Email', 'OTP', 'Data Diri'];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < labels.length; i++) ...[
+          if (i > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                width: 24,
+                height: 2,
+                color: i < activeStep ? AppTheme.primary : AppTheme.border,
+              ),
+            ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: (i + 1) < activeStep
+                        ? AppTheme.primary
+                        : ((i + 1) == activeStep ? AppTheme.primaryDark : AppTheme.surfaceMuted),
+                    border: Border.all(
+                      color: (i + 1) <= activeStep ? AppTheme.primaryDark : AppTheme.border,
+                    ),
+                  ),
+                  child: (i + 1) < activeStep
+                      ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                      : Text(
+                          '${i + 1}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: (i + 1) == activeStep ? Colors.white : AppTheme.textSecondary,
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  labels[i],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: (i + 1) == activeStep ? FontWeight.w700 : FontWeight.w500,
+                    color: (i + 1) <= activeStep ? AppTheme.textPrimary : AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildSignUpForm() {
     return Form(
       key: _signUpFormKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildSignUpStepper(1),
+          const SizedBox(height: 16),
+          const Text(
+            'Verifikasi Email Kampus',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Daftarkan email resmi kampusmu terlebih dahulu. Setelah kode OTP diverifikasi, kamu akan mengisi data diri dan membuat password.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppTheme.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            key: const Key('signup_email_field'),
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _handleSignUp(),
+            decoration: const InputDecoration(
+              labelText: 'Email Kampus',
+              floatingLabelBehavior: FloatingLabelBehavior.never,
+              hintText: 'nama@$studentEmailDomain',
+              prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
+            ),
+            validator: (val) {
+              final text = val?.trim() ?? '';
+              if (text.isEmpty) return 'Email kampus wajib diisi';
+              if (!isCampusStudentEmail(text)) {
+                return 'Wajib menggunakan email @$studentEmailDomain';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 50,
+            child: ElevatedButton(
+              key: const Key('signup_submit_button'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryDark,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                elevation: 2,
+                shadowColor: AppTheme.primary.withValues(alpha: 0.35),
+              ),
+              onPressed: _isSubmitting ? null : _handleSignUp,
+              child: _isSubmitting
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                    )
+                  : const Text(
+                      'Kirim Kode OTP',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Kode OTP 6 digit akan dikirim ke email @$studentEmailDomain yang kamu masukkan.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary, height: 1.35),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompleteProfileForm() {
+    final verifiedEmail = _pendingOtpEmail.isNotEmpty
+        ? _pendingOtpEmail
+        : (widget.repository.pendingSignupEmail ?? '');
+    return Form(
+      key: _completeProfileFormKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSignUpStepper(3),
+          const SizedBox(height: 16),
+          const Text(
+            'Lengkapi Data Diri',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Email kampusmu sudah terverifikasi. Isi data mahasiswa dan buat password untuk masuk ke TechnoCare.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppTheme.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            key: const Key('verified_email_badge'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.mintAccent),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.verified_outlined, color: AppTheme.primaryDark, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        verifiedEmail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primaryDark,
+                        ),
+                      ),
+                      const Text(
+                        'Email kampus terverifikasi',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           TextFormField(
             key: const Key('signup_name_field'),
             controller: _nameController,
@@ -714,27 +972,6 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 12),
           TextFormField(
-            key: const Key('signup_email_field'),
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Email Kampus',
-              floatingLabelBehavior: FloatingLabelBehavior.never,
-              hintText: 'nama@$studentEmailDomain',
-              prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
-            ),
-            validator: (val) {
-              final text = val?.trim() ?? '';
-              if (text.isEmpty) return 'Email kampus wajib diisi';
-              if (!isCampusStudentEmail(text)) {
-                return 'Wajib menggunakan email @$studentEmailDomain';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
             key: const Key('signup_phone_field'),
             controller: _phoneController,
             keyboardType: TextInputType.phone,
@@ -787,7 +1024,7 @@ class _LoginScreenState extends State<LoginScreen> {
             controller: _signUpConfirmPasswordController,
             obscureText: _obscureSignUpConfirm,
             textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _handleSignUp(),
+            onFieldSubmitted: (_) => _handleCompleteProfile(),
             decoration: InputDecoration(
               labelText: 'Konfirmasi Password',
               floatingLabelBehavior: FloatingLabelBehavior.never,
@@ -812,7 +1049,7 @@ class _LoginScreenState extends State<LoginScreen> {
           SizedBox(
             height: 50,
             child: ElevatedButton(
-              key: const Key('signup_submit_button'),
+              key: const Key('complete_profile_submit_button'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primaryDark,
                 foregroundColor: Colors.white,
@@ -822,7 +1059,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 elevation: 2,
                 shadowColor: AppTheme.primary.withValues(alpha: 0.35),
               ),
-              onPressed: _isSubmitting ? null : _handleSignUp,
+              onPressed: _isSubmitting ? null : _handleCompleteProfile,
               child: _isSubmitting
                   ? const SizedBox(
                       width: 22,
@@ -830,16 +1067,20 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                     )
                   : const Text(
-                      'Daftar & Kirim OTP',
+                      'Selesaikan Pendaftaran',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
             ),
           ),
-          const SizedBox(height: 10),
-          const Text(
-            'Kode OTP verifikasi akan dikirim ke email @$studentEmailDomain yang kamu daftarkan.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary, height: 1.35),
+          const SizedBox(height: 8),
+          TextButton(
+            key: const Key('complete_profile_cancel_button'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.textSecondary,
+              minimumSize: const Size.fromHeight(44),
+            ),
+            onPressed: _isSubmitting ? null : _handleCancelCompleteProfile,
+            child: const Text('Batal & Kembali ke Login'),
           ),
         ],
       ),
@@ -852,6 +1093,8 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildSignUpStepper(2),
+          const SizedBox(height: 16),
           const Text(
             'Verifikasi Email Kampus',
             textAlign: TextAlign.center,
@@ -942,7 +1185,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                     )
                   : const Text(
-                      'Verifikasi & Masuk',
+                      'Verifikasi OTP',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
             ),
@@ -1009,7 +1252,7 @@ class _LoginScreenState extends State<LoginScreen> {
               decoration: BoxDecoration(
                 color: AppTheme.primaryContainer,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFA7F3D0)),
+                border: Border.all(color: AppTheme.mintAccent),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1035,7 +1278,7 @@ class _LoginScreenState extends State<LoginScreen> {
               key: const Key('forgot_otp_field'),
               controller: _forgotOtpController,
               keyboardType: TextInputType.number,
-              maxLength: 8,
+              maxLength: 6,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(
                 labelText: 'Kode OTP Reset (6 digit)',
@@ -1154,6 +1397,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       _AuthViewMode.login => _buildLoginForm(),
                       _AuthViewMode.signUp => _buildSignUpForm(),
                       _AuthViewMode.verifyOtp => _buildVerifyOtpForm(),
+                      _AuthViewMode.completeProfile => _buildCompleteProfileForm(),
                       _AuthViewMode.forgotPassword => _buildForgotPasswordForm(),
                     },
                   ],

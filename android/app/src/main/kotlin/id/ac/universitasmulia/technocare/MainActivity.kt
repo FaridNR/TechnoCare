@@ -78,7 +78,7 @@ class MainActivity : FlutterActivity() {
                 .setDefaults(Notification.DEFAULT_ALL)
         }
         val notification = builder
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_stat_technocare)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))

@@ -19,12 +19,15 @@ class FacilityRepository extends ChangeNotifier {
   final List<FacilityCategory> _categories = [];
 
   final Random _random = Random.secure();
+  final Map<String, String> _uploadedPhotoUrls = {};
   Future<void> _dbQueue = Future<void>.value();
   Timer? _refreshDebounce;
   StreamSubscription<dynamic>? _authSub;
-  bool _isDbLoading = false;
   bool _isPasswordRecoveryPending = false;
+  bool _isSignupProfilePending = false;
+  String? _pendingSignupEmail;
   String? _lastDbError;
+  bool _showGlobalErrorBanner = false;
   String? _lastAuthError;
   int _idSequence = 0;
 
@@ -45,7 +48,7 @@ class FacilityRepository extends ChangeNotifier {
   }
 
   /// Perubahan tampil seketika di layar, lalu dikirim ke server berurutan di belakang.
-  void _enqueueDbWrite(Future<void> Function() task) {
+  void _enqueueDbWrite(Future<void> Function() task, {bool resyncOnError = false}) {
     _dbQueue = _dbQueue.then((_) async {
       try {
         await task();
@@ -55,22 +58,73 @@ class FacilityRepository extends ChangeNotifier {
           _lastDbError = e is BackendException
               ? e.message
               : 'Gagal menyimpan perubahan ke server. Periksa koneksi internet lalu tarik layar untuk memuat ulang.';
+          _showGlobalErrorBanner = true;
+          if (resyncOnError) {
+            // Jika server menolak perubahan (mis. transisi/upload gagal saat online),
+            // muat ulang snapshot agar state lokal kembali selaras dengan server.
+            try {
+              await _loadSnapshot();
+            } catch (_) {}
+          }
           notifyListeners();
         }
       }
     });
   }
 
+  void _clearSessionData() {
+    _currentUser = null;
+    _isSignupProfilePending = false;
+    _pendingSignupEmail = null;
+    _showGlobalErrorBanner = false;
+    _refreshDebounce?.cancel();
+    _uploadedPhotoUrls.clear();
+    _users.clear();
+    _reports.clear();
+    _notifications.clear();
+    _buildings.clear();
+    _categories.clear();
+  }
+
+  FacilityReport _snapshotReport(FacilityReport r) => FacilityReport(
+        id: r.id,
+        code: r.code,
+        reporterName: r.reporterName,
+        reporterNim: r.reporterNim,
+        categoryId: r.categoryId,
+        categoryName: r.categoryName,
+        building: r.building,
+        room: r.room,
+        title: r.title,
+        description: r.description,
+        status: r.status,
+        isStudentConfirmed: r.isStudentConfirmed,
+        assignedTechnician: r.assignedTechnician,
+        photos: r.photos,
+        proofPhotos: r.proofPhotos,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        resolvedAt: r.resolvedAt,
+        timeline: List<ReportTimelineEntry>.from(r.timeline),
+        rating: r.rating,
+        ratingComment: r.ratingComment,
+        meTooCount: r.meTooCount,
+        supporterNims: r.supporterNims,
+      );
+
   static bool _isLocalPhoto(String path) =>
       path.isNotEmpty && !path.startsWith('http') && !path.startsWith('assets/');
 
-  bool get isDbLoading => _isDbLoading;
   bool get isPasswordRecoveryPending => _isPasswordRecoveryPending;
+  bool get isSignupProfilePending => _isSignupProfilePending;
+  String? get pendingSignupEmail => _pendingSignupEmail;
   String? get lastDbError => _lastDbError;
+  bool get hasGlobalDbError => _showGlobalErrorBanner && _lastDbError != null;
   String? get lastAuthError => _lastAuthError;
   void clearDbError() {
-    if (_lastDbError != null) {
+    if (_lastDbError != null || _showGlobalErrorBanner) {
       _lastDbError = null;
+      _showGlobalErrorBanner = false;
       notifyListeners();
     }
   }
@@ -97,8 +151,8 @@ class FacilityRepository extends ChangeNotifier {
   String? get savedUsername => _savedUsername;
   int get remainingLockoutSeconds {
     if (_lockedUntil == null) return 0;
-    final diff = _lockedUntil!.difference(DateTime.now()).inSeconds;
-    return diff > 0 ? diff + 1 : 0;
+    final diffMs = _lockedUntil!.difference(DateTime.now()).inMilliseconds;
+    return diffMs > 0 ? (diffMs / 1000).ceil() : 0;
   }
 
   String get _currentScope {
@@ -133,15 +187,6 @@ class FacilityRepository extends ChangeNotifier {
       List.unmodifiable(_notifications.where(_isVisibleToCurrentUser).toList());
   List<String> get buildings => List.unmodifiable(_buildings);
   List<FacilityCategory> get categories => List.unmodifiable(_categories);
-
-  /// Semua laporan dari semua mahasiswa yang berstatus Diproses, Diperbaiki, atau Selesai
-  List<FacilityReport> get allCampusProcessedReports {
-    return _reports.where((r) {
-      return r.status == ReportStatus.diproses ||
-          r.status == ReportStatus.diperbaiki ||
-          r.status == ReportStatus.selesai;
-    }).toList();
-  }
 
   int get unreadNotificationCount =>
       _notifications.where((n) => _isVisibleToCurrentUser(n) && !n.isRead).length;
@@ -218,12 +263,26 @@ class FacilityRepository extends ChangeNotifier {
     final currentId = _currentUser?.id;
     if (currentId != null) {
       _currentUser = _users.where((u) => u.id == currentId).firstOrNull;
+      if (_currentUser == null) {
+        _clearSessionData();
+        _enqueueDbWrite(() async {
+          await _db.unsubscribe();
+          await _db.signOut();
+        });
+        return;
+      }
     }
 
     if (notifyNewArrivals && _currentUser != null) {
       _emitRealtimeNotifications(
         snapshot.notifications
-            .where((n) => !knownNotifIds.contains(n.id) && _isVisibleToCurrentUser(n))
+            .where(
+              (n) =>
+                  !knownNotifIds.contains(n.id) &&
+                  _isVisibleToCurrentUser(n) &&
+                  !n.isRead &&
+                  !n.isPopupShown,
+            )
             .toList(),
       );
     }
@@ -236,9 +295,11 @@ class FacilityRepository extends ChangeNotifier {
     if (!isLoggedIn) return;
     try {
       await _loadSnapshot(notifyNewArrivals: true);
+      _showGlobalErrorBanner = false;
     } catch (e) {
       debugPrint('Supabase refresh error: $e');
       _lastDbError = 'Gagal memuat data terbaru. Periksa koneksi internet kamu.';
+      _showGlobalErrorBanner = true;
     }
     notifyListeners();
   }
@@ -260,8 +321,6 @@ class FacilityRepository extends ChangeNotifier {
   }
 
   Future<void> initPreferences() async {
-    _isDbLoading = true;
-    notifyListeners();
     try {
       _authSub ??= _db.listenPasswordRecovery(_handlePasswordRecoveryEvent);
       final prefs = await SharedPreferences.getInstance();
@@ -271,19 +330,19 @@ class FacilityRepository extends ChangeNotifier {
       if (prefs.containsKey('cc_saved_password')) {
         await prefs.remove('cc_saved_password');
       }
-      // Aplikasi selalu mulai dari halaman login kecuali saat membuka tautan reset password.
-      if (_db.hasSession && !_isPasswordRecoveryPending && !_hasRecoveryUrlParams) {
+      // Aplikasi selalu mulai dari halaman login kecuali saat sudah masuk, menunggu profil OTP, atau reset password.
+      if (_db.hasSession &&
+          !isLoggedIn &&
+          !_isSignupProfilePending &&
+          !_isPasswordRecoveryPending &&
+          !_hasRecoveryUrlParams) {
         await _db.signOut();
       }
     } catch (_) {
     } finally {
-      _isDbLoading = false;
       notifyListeners();
     }
   }
-
-  LoginStatus _lastLoginStatus = LoginStatus.success;
-  LoginStatus get lastLoginStatus => _lastLoginStatus;
 
   Future<LoginStatus> loginDetailed(
     String identifier,
@@ -292,7 +351,6 @@ class FacilityRepository extends ChangeNotifier {
   }) async {
     _lastAuthError = null;
     if (_lockedUntil != null && DateTime.now().isBefore(_lockedUntil!)) {
-      _lastLoginStatus = LoginStatus.lockedOut;
       return LoginStatus.lockedOut;
     }
 
@@ -306,11 +364,9 @@ class FacilityRepository extends ChangeNotifier {
       userId = await _db.signIn(cleanIdentifier, cleanPassword);
     } on AuthFailureException catch (e) {
       _lastAuthError = e.message;
-      _lastLoginStatus = e.status;
       return e.status;
     } catch (e) {
       debugPrint('Supabase sign in error: $e');
-      _lastLoginStatus = LoginStatus.connectionError;
       return LoginStatus.connectionError;
     }
 
@@ -322,7 +378,6 @@ class FacilityRepository extends ChangeNotifier {
       } catch (e) {
         debugPrint('Supabase load error: $e');
         await _db.signOut().catchError((_) {});
-        _lastLoginStatus = LoginStatus.connectionError;
         return LoginStatus.connectionError;
       }
       // Akun Auth tanpa profil TechnoCare tidak boleh masuk.
@@ -334,10 +389,8 @@ class FacilityRepository extends ChangeNotifier {
       if (_failedLoginAttempts >= _maxLoginFailures) {
         _lockedUntil = DateTime.now().add(_lockoutDuration);
         _failedLoginAttempts = 0;
-        _lastLoginStatus = LoginStatus.lockedOut;
         return LoginStatus.lockedOut;
       }
-      _lastLoginStatus = LoginStatus.invalidCredentials;
       return LoginStatus.invalidCredentials;
     }
 
@@ -349,7 +402,6 @@ class FacilityRepository extends ChangeNotifier {
 
     _currentUser = user;
     _isRememberLogin = rememberLogin;
-    _lastLoginStatus = LoginStatus.success;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -369,57 +421,104 @@ class FacilityRepository extends ChangeNotifier {
     return LoginStatus.success;
   }
 
-  /// Registrasi mandiri mahasiswa (wajib @students.universitasmulia.ac.id) lalu kirim OTP ke email.
-  /// Mengembalikan null jika berhasil, atau pesan error jika gagal.
-  Future<String?> signUpStudent({
-    required String name,
-    required String nim,
-    required String prodi,
+  /// Langkah 1/3 Sign Up: validasi email kampus dan kirim kode OTP sebelum mengisi data diri.
+  Future<String?> requestStudentSignupOtp(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      return 'Gunakan email resmi kampus @$studentEmailDomain.';
+    }
+    await _dbQueue;
+    try {
+      await _db.requestStudentSignupOtp(cleanEmail);
+      return null;
+    } on BackendException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Supabase request signup OTP error: $e');
+      return 'Server TechnoCare tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.';
+    }
+  }
+
+  /// Langkah 2/3 Sign Up: verifikasi kode OTP 6 digit dari email kampus.
+  /// Jika profil belum ada, menandai [isSignupProfilePending] agar lanjut ke Langkah 3/3.
+  Future<String?> verifyStudentSignupEmailOtp({
     required String email,
-    required String phone,
-    required String password,
+    required String token,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     if (!isCampusStudentEmail(cleanEmail)) {
       return 'Gunakan email resmi kampus @$studentEmailDomain.';
     }
-    if (password.trim().length < minPasswordLength) {
-      return 'Password minimal $minPasswordLength karakter.';
+    final cleanToken = token.trim();
+    if (cleanToken.length < 6) {
+      return 'Masukkan kode OTP 6 digit dari email kampusmu.';
     }
     await _dbQueue;
     try {
-      await _db.signUpStudent(
-        name: name.trim(),
-        nim: nim.trim(),
-        prodi: prodi.trim(),
+      final existingUserId = await _db.verifyStudentSignupEmailOtp(
         email: cleanEmail,
-        phone: phone.trim(),
-        password: password.trim(),
+        token: cleanToken,
       );
+      if (existingUserId != null) {
+        await _loadSnapshot();
+        final user = _users.where((u) => u.id == existingUserId).firstOrNull;
+        if (user == null) {
+          await _db.signOut().catchError((_) {});
+          return 'Profil mahasiswa belum siap. Coba login kembali.';
+        }
+        _failedLoginAttempts = 0;
+        _lockedUntil = null;
+        _lastDbError = null;
+        _isPasswordRecoveryPending = false;
+        _isSignupProfilePending = false;
+        _pendingSignupEmail = null;
+        _db.subscribe(_scheduleRefresh);
+        _currentUser = user;
+        notifyListeners();
+        return null;
+      }
+      _isSignupProfilePending = true;
+      _pendingSignupEmail = cleanEmail;
+      notifyListeners();
       return null;
     } on BackendException catch (e) {
       return e.message;
     } catch (e) {
-      debugPrint('Supabase sign up error: $e');
+      debugPrint('Supabase email OTP verify error: $e');
       return 'Server TechnoCare tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.';
     }
   }
 
-  /// Verifikasi OTP email registrasi mahasiswa. Jika valid, langsung masuk ke aplikasi.
-  /// Mengembalikan null jika berhasil, atau pesan error jika gagal.
-  Future<String?> verifyStudentSignupOtp({
-    required String email,
-    required String token,
+  /// Langkah 3/3 Sign Up: simpan data diri dan password setelah email terverifikasi OTP.
+  Future<String?> completeStudentSignupProfile({
+    required String name,
+    required String nim,
+    required String prodi,
+    required String phone,
+    required String password,
   }) async {
+    final cleanName = name.trim();
+    final cleanNim = nim.trim();
+    final cleanProdi = prodi.trim();
+    final cleanPhone = phone.trim();
+    final cleanPassword = password.trim();
+    if (cleanName.isEmpty) return 'Nama lengkap wajib diisi.';
+    if (cleanNim.length < 4) return 'NIM minimal 4 digit.';
+    if (cleanProdi.isEmpty) return 'Program studi wajib dipilih.';
+    final phoneDigits = cleanPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (phoneDigits.length < 9) return 'Nomor telepon minimal 9 digit.';
+    if (cleanPassword.length < minPasswordLength) {
+      return 'Password minimal $minPasswordLength karakter.';
+    }
     await _dbQueue;
     try {
-      final userId = await _db.verifySignupOtp(
-        email: email.trim().toLowerCase(),
-        token: token.trim(),
+      final userId = await _db.completeStudentSignupProfile(
+        name: cleanName,
+        nim: cleanNim,
+        prodi: cleanProdi,
+        phone: cleanPhone,
+        password: cleanPassword,
       );
-      if (userId == null) {
-        return 'Verifikasi OTP gagal. Silakan periksa kembali kode OTP kamu.';
-      }
       await _loadSnapshot();
       final user = _users.where((u) => u.id == userId).firstOrNull;
       if (user == null) {
@@ -430,6 +529,8 @@ class FacilityRepository extends ChangeNotifier {
       _lockedUntil = null;
       _lastDbError = null;
       _isPasswordRecoveryPending = false;
+      _isSignupProfilePending = false;
+      _pendingSignupEmail = null;
       _db.subscribe(_scheduleRefresh);
       _currentUser = user;
       notifyListeners();
@@ -437,9 +538,16 @@ class FacilityRepository extends ChangeNotifier {
     } on BackendException catch (e) {
       return e.message;
     } catch (e) {
-      debugPrint('Supabase OTP verify error: $e');
+      debugPrint('Supabase complete signup profile error: $e');
       return 'Server TechnoCare tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.';
     }
+  }
+
+  void cancelStudentSignupProfile() {
+    _isSignupProfilePending = false;
+    _pendingSignupEmail = null;
+    _enqueueDbWrite(() => _db.signOut());
+    notifyListeners();
   }
 
   /// Kirim ulang kode OTP pendaftaran ke email kampus mahasiswa.
@@ -509,11 +617,14 @@ class FacilityRepository extends ChangeNotifier {
     }
     await _dbQueue;
     try {
+      await _db.unsubscribe();
       await _db.completePasswordRecovery(cleanNew);
       _isPasswordRecoveryPending = false;
-      _currentUser = null;
+      _clearSessionData();
       notifyListeners();
       return null;
+    } on BackendException catch (e) {
+      return e.message;
     } catch (e) {
       debugPrint('Supabase complete recovery error: $e');
       return 'Gagal menyimpan password baru. Tautan reset mungkin sudah kedaluwarsa, silakan minta tautan baru.';
@@ -522,7 +633,11 @@ class FacilityRepository extends ChangeNotifier {
 
   void cancelPasswordRecovery() {
     _isPasswordRecoveryPending = false;
-    _enqueueDbWrite(() => _db.signOut());
+    _clearSessionData();
+    _enqueueDbWrite(() async {
+      await _db.unsubscribe();
+      await _db.signOut();
+    });
     notifyListeners();
   }
 
@@ -540,15 +655,9 @@ class FacilityRepository extends ChangeNotifier {
   }
 
   void logout() {
-    _currentUser = null;
-    _refreshDebounce?.cancel();
+    _clearSessionData();
     _lastDbError = null;
     _lastAuthError = null;
-    _users.clear();
-    _reports.clear();
-    _notifications.clear();
-    _buildings.clear();
-    _categories.clear();
     // Data di memori dibersihkan segera; login berikutnya memuat ulang dari server.
     _enqueueDbWrite(() async {
       await _db.unsubscribe();
@@ -588,7 +697,9 @@ class FacilityRepository extends ChangeNotifier {
       await _db.changeOwnPassword(cleanNew);
       _lastDbError = null;
       return true;
-    } on AuthFailureException {
+    } on AuthFailureException catch (e) {
+      _lastDbError = e.message;
+      notifyListeners();
       return false;
     } on BackendException catch (e) {
       _lastDbError = e.message;
@@ -815,8 +926,6 @@ class FacilityRepository extends ChangeNotifier {
     return true;
   }
 
-  void deleteStudent(String id) {}
-
   void deleteAccount(String id) {
     if (!_isAdmin) return;
     final target = _users.where((u) => u.id == id && u.isTeknisi).firstOrNull;
@@ -1034,21 +1143,32 @@ class FacilityRepository extends ChangeNotifier {
     return newReport;
   }
 
-  /// Menyimpan perubahan alur laporan. Foto bukti lokal di-upload dulu, lalu
-  /// path lokalnya diganti URL Storage di laporan dan linimasa.
+  /// Menyimpan perubahan alur laporan. Snapshot nilai diambil saat dipanggil agar
+  /// perubahan cepat berikutnya tidak merusak payload antrean sebelumnya.
   void _persistReportChange(
     FacilityReport report, {
     ReportTimelineEntry? entry,
     List<InAppNotification> notifications = const [],
   }) {
     final asStaff = _isAdmin || _isTeknisi;
+    final snapshot = _snapshotReport(report);
     _enqueueDbWrite(() async {
+      for (var i = 0; i < snapshot.proofPhotos.length; i++) {
+        final mapped = _uploadedPhotoUrls[snapshot.proofPhotos[i]];
+        if (mapped != null) snapshot.proofPhotos[i] = mapped;
+      }
+
       var savedEntry = entry;
       final localProof = entry?.proofPhotoUrl;
       if (entry != null && localProof != null && _isLocalPhoto(localProof)) {
-        final url = await _db.uploadPhoto(localProof);
-        final photoIdx = report.proofPhotos.indexOf(localProof);
-        if (photoIdx != -1) report.proofPhotos[photoIdx] = url;
+        final url = _uploadedPhotoUrls[localProof] ?? await _db.uploadPhoto(localProof);
+        _uploadedPhotoUrls[localProof] = url;
+
+        final snapIdx = snapshot.proofPhotos.indexOf(localProof);
+        if (snapIdx != -1) snapshot.proofPhotos[snapIdx] = url;
+        final livePhotoIdx = report.proofPhotos.indexOf(localProof);
+        if (livePhotoIdx != -1) report.proofPhotos[livePhotoIdx] = url;
+
         savedEntry = ReportTimelineEntry(
           status: entry.status,
           actor: entry.actor,
@@ -1060,13 +1180,13 @@ class FacilityRepository extends ChangeNotifier {
         final entryIdx = report.timeline.indexOf(entry);
         if (entryIdx != -1) report.timeline[entryIdx] = savedEntry;
       }
-      await _db.updateReport(report, asStaff: asStaff);
+      await _db.updateReport(snapshot, asStaff: asStaff);
       await _db.appendReportEvents(
-        reportId: report.id,
+        reportId: snapshot.id,
         timeline: [?savedEntry],
         notifications: notifications,
       );
-    });
+    }, resyncOnError: true);
   }
 
   List<FacilityReport> findSimilarActiveReports({
@@ -1103,8 +1223,9 @@ class FacilityRepository extends ChangeNotifier {
     report.meTooCount += 1;
     report.updatedAt = DateTime.now();
 
+    final notifId = 'notif_sup_${report.id}_$voterKey';
     final notif = InAppNotification(
-      id: _nextId('notif_sup'),
+      id: notifId,
       reportCode: report.code,
       title: 'Kamu Ikut Memantau ${report.code}',
       message: 'Kamu menambahkan dukungan untuk kendala di ${report.room}. Update progres akan otomatis kamu terima.',
@@ -1118,6 +1239,11 @@ class FacilityRepository extends ChangeNotifier {
     _enqueueDbWrite(() async {
       if (await _db.supportReport(report.id)) {
         await _db.appendReportEvents(reportId: report.id, notifications: [notif]);
+      } else {
+        report.supporterNims.remove(voterKey);
+        report.meTooCount = (report.meTooCount - 1).clamp(1, 999999);
+        _notifications.removeWhere((n) => n.id == notifId);
+        notifyListeners();
       }
     });
 
@@ -1133,6 +1259,9 @@ class FacilityRepository extends ChangeNotifier {
     if (!_isTeknisi) return false;
     final report = _reports.where((r) => r.id == reportId).firstOrNull;
     if (report == null || report.status != ReportStatus.diproses) return false;
+    if (report.assignedTechnician != null && report.assignedTechnician!.trim().isNotEmpty) {
+      return false;
+    }
 
     final cleanTech = technicianName.trim();
     final cleanNote = note.trim();
@@ -1194,7 +1323,6 @@ class FacilityRepository extends ChangeNotifier {
     required String note,
     String? assignedTechnician,
     String? proofPhotoUrl,
-    bool clearProofPhotos = false,
   }) {
     final user = _currentUser;
     if (user == null || user.isMahasiswa) return false;
@@ -1219,13 +1347,13 @@ class FacilityRepository extends ChangeNotifier {
     report.status = nextStatus;
     report.updatedAt = now;
 
+    final isTechnicianLocked =
+        report.assignedTechnician != null && report.assignedTechnician!.trim().isNotEmpty;
     if (user.isTeknisi &&
+        !isTechnicianLocked &&
         assignedTechnician != null &&
         assignedTechnician.trim().isNotEmpty) {
       report.assignedTechnician = assignedTechnician.trim();
-    }
-    if (clearProofPhotos) {
-      report.proofPhotos.clear();
     }
     final cleanProofUrl = proofPhotoUrl?.trim();
     if (cleanProofUrl != null &&
@@ -1349,7 +1477,9 @@ class FacilityRepository extends ChangeNotifier {
     required String comment,
   }) {
     final report = _reports.where((r) => r.id == reportId).firstOrNull;
-    if (report == null || !isReportOwner(report)) return false;
+    if (report == null || !isReportOwner(report) || report.status != ReportStatus.selesai) {
+      return false;
+    }
     final cleanComment = comment.trim();
     if (rating < 1 || rating > 5 || cleanComment.isEmpty) return false;
     final now = DateTime.now();
@@ -1466,18 +1596,7 @@ class FacilityRepository extends ChangeNotifier {
     return false;
   }
 
-  int get totalReports => _reports.length;
   int get activeReports =>
       _reports.where((r) => !r.isTrulyCompleted && r.status != ReportStatus.ditolak).length;
   int get completedReports => _reports.where((r) => r.isTrulyCompleted).length;
-  int get inProgressReports => _reports.where((r) => r.status == ReportStatus.diproses).length;
-  int get waitingReports => _reports.where((r) => r.status == ReportStatus.dilaporkan).length;
-  int get fixedReports => _reports.where((r) => r.status == ReportStatus.diperbaiki).length;
-
-  double get averageRating {
-    final rated = _reports.where((r) => r.rating != null).toList();
-    if (rated.isEmpty) return 0.0;
-    final total = rated.fold<int>(0, (sum, r) => sum + (r.rating ?? 0));
-    return total / rated.length;
-  }
 }

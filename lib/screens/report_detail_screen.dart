@@ -114,6 +114,8 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
+    final isTechnicianLocked =
+        widget.isTechnicianMode && (report.assignedTechnician?.trim().isNotEmpty ?? false);
     final isProofNeeded = widget.isTechnicianMode &&
         (_selectedStatus == ReportStatus.diperbaiki || _selectedStatus == ReportStatus.selesai);
 
@@ -201,12 +203,33 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
+                  key: isTechnicianLocked
+                      ? const Key('locked_technician_name_field')
+                      : const Key('editable_technician_name_field'),
                   controller: _technicianController,
-                  decoration: const InputDecoration(
+                  readOnly: isTechnicianLocked,
+                  enabled: !isTechnicianLocked,
+                  maxLength: 100,
+                  decoration: InputDecoration(
                     hintText: 'Masukkan nama teknisi...',
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    counterText: '',
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    filled: isTechnicianLocked,
+                    fillColor: isTechnicianLocked ? AppTheme.surfaceMuted : null,
+                    suffixIcon: isTechnicianLocked
+                        ? const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 18,
+                            color: AppTheme.textSecondary,
+                          )
+                        : null,
+                    helperText: isTechnicianLocked
+                        ? 'Terkunci sesuai nama teknisi saat mengambil tugas awal.'
+                        : null,
+                    helperMaxLines: 2,
                   ),
                   validator: (val) {
+                    if (isTechnicianLocked) return null;
                     if (widget.isTechnicianMode && (val == null || val.trim().isEmpty)) {
                       return 'Nama teknisi wajib diisi';
                     }
@@ -217,9 +240,9 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
               ],
               if (isProofNeeded) ...[
                 Text(
-                  _selectedStatus == ReportStatus.ditolak
-                      ? 'Upload Foto Bukti Kondisi / Penolakan'
-                      : 'Upload Foto Bukti Selesai Ditindaklanjuti',
+                  _selectedStatus == ReportStatus.diperbaiki
+                      ? 'Upload Foto Bukti Proses Perbaikan'
+                      : 'Upload Foto Bukti Selesai Diperbaiki',
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
@@ -332,34 +355,40 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
                                 });
                               },
                             ),
-                          ] else
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primary,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                minimumSize: const Size(0, 44),
-                              ),
-                              icon: const Icon(Icons.add_photo_alternate_rounded, size: 16),
-                              label: const Text('Pilih Foto', style: TextStyle(fontSize: 12)),
-                              onPressed: () async {
-                                final res = await PhotoPickerHelper.pickImageWithSheet(
-                                  context,
-                                  title: 'Foto Bukti Lapangan',
-                                  subtitle: 'Ambil foto dari kamera atau pilih file galeri',
-                                  allowMultiple: false,
-                                );
-                                if (res != null && mounted) {
-                                  setState(() {
-                                    _proofPhotoPath = res.path;
-                                    _proofSourceName = res.sourceName;
-                                    _photoError = false;
-                                  });
-                                }
-                              },
-                            ),
+                          ],
                         ],
                       ),
+                      if (_proofPhotoPath == null) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              minimumSize: const Size(0, 44),
+                            ),
+                            icon: const Icon(Icons.add_photo_alternate_rounded, size: 16),
+                            label: const Text('Pilih Foto', style: TextStyle(fontSize: 12)),
+                            onPressed: () async {
+                              final res = await PhotoPickerHelper.pickImageWithSheet(
+                                context,
+                                title: 'Foto Bukti Lapangan',
+                                subtitle: 'Ambil foto dari kamera atau pilih file galeri',
+                                allowMultiple: false,
+                              );
+                              if (res != null && mounted) {
+                                setState(() {
+                                  _proofPhotoPath = res.path;
+                                  _proofSourceName = res.sourceName;
+                                  _photoError = false;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      ],
                       if (_photoError && _proofPhotoPath == null) ...[
                         const SizedBox(height: 8),
                         const Text(
@@ -388,6 +417,7 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
               TextFormField(
                 controller: _noteController,
                 maxLines: 3,
+                maxLength: 1500,
                 decoration: InputDecoration(
                   hintText: _selectedStatus == ReportStatus.diperbaiki
                       ? 'Contoh: Perbaikan selesai dikerjakan, unit sudah dicek dan normal...'
@@ -417,9 +447,9 @@ class _AdminStatusUpdateSheetBodyState extends State<_AdminStatusUpdateSheetBody
 
                   final proofUrl = _proofPhotoPath;
                   final enteredTech = _technicianController.text.trim();
-                  final techToSave = enteredTech.isNotEmpty
-                      ? enteredTech
-                      : report.assignedTechnician;
+                  final techToSave = isTechnicianLocked
+                      ? report.assignedTechnician
+                      : (enteredTech.isNotEmpty ? enteredTech : report.assignedTechnician);
                   final noteToSave = _noteController.text.trim();
                   final updatedStatus = _selectedStatus;
 
@@ -557,6 +587,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                       TextFormField(
                         controller: commentController,
                         maxLines: 2,
+                        maxLength: 1000,
                         decoration: const InputDecoration(
                           labelText: 'Ulasan / Catatan Pelapor (Wajib)',
                           hintText: 'Contoh: Fasilitas sudah berfungsi normal kembali, terima kasih!',
@@ -649,6 +680,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   TextFormField(
                     controller: reasonController,
                     maxLines: 3,
+                    maxLength: 1500,
                     decoration: const InputDecoration(
                       labelText: 'Alasan Belum Tuntas (Wajib)',
                       hintText: 'Contoh: Masih bocor ketika hujan deras siang tadi...',
@@ -877,7 +909,8 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           label: 'Pelapor',
                           value: '${report.reporterName} (${report.reporterNim})',
                         ),
-                        if (report.assignedTechnician != null) ...[
+                        if (report.assignedTechnician != null &&
+                            report.assignedTechnician!.trim().isNotEmpty) ...[
                           const SizedBox(height: 8),
                           _buildDetailRow(
                             icon: Icons.handyman_outlined,
@@ -913,20 +946,25 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Text(
-                                  report.photos.length > 1
-                                      ? 'Foto Kerusakan (${report.photos.length} Foto)'
-                                      : 'Foto Kerusakan dari Pelapor',
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textPrimary,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      report.photos.length > 1
+                                          ? 'Foto Kerusakan (${report.photos.length} Foto)'
+                                          : 'Foto Kerusakan dari Pelapor',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                    const Text(
+                                      'Ketuk foto untuk zoom',
+                                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              const Text(
-                                'Ketuk untuk zoom',
-                                style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                               ),
                             ],
                           ),
@@ -1504,12 +1542,13 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     onPressed: widget.repository.hasSupportedReport(report.id)
                         ? null
                         : () {
-                            widget.repository.supportExistingReport(report.id);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Dukungan kamu untuk ${report.code} berhasil ditambahkan!'),
-                              ),
-                            );
+                            if (widget.repository.supportExistingReport(report.id)) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Dukungan kamu untuk ${report.code} berhasil ditambahkan!'),
+                                ),
+                              );
+                            }
                           },
                   ),
                   const SizedBox(height: 16),

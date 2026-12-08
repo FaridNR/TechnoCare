@@ -15,17 +15,20 @@ Data, autentikasi, penyimpanan foto, dan pembaruan realtime berjalan di atas [Su
      supabase db push
      ```
    - Atau jalankan seluruh file di `supabase/migrations/` secara berurutan melalui **SQL Editor** di Dashboard.
+   - Catatan migrasi baru di project lain: sesuaikan project ref pada fungsi `private.is_valid_report_photo_url()` di `supabase/migrations/20261207010000_security_hardening_p6_p8.sql` agar cocok dengan URL Storage project Supabase kamu.
    - Untuk environment lokal/pengembangan, akun awal dan master gedung/kategori dapat diisi lewat `supabase/seed.sql` (wajib segera ganti password akun internal di environment production).
 
 3. **Konfigurasi Authentication di Supabase Dashboard:**
-   - **Sign In / Providers > Email**: aktifkan pendaftaran email beserta **Confirm email** (verifikasi OTP). Trigger database `handle_new_user()` otomatis membatasi pendaftaran publik hanya untuk domain `@students.universitasmulia.ac.id` dengan peran `mahasiswa`.
+   - **Sign In / Providers > Email**: aktifkan pendaftaran email beserta **Confirm email** (verifikasi OTP). Trigger database `handle_new_user()` otomatis membatasi pendaftaran publik hanya untuk domain `@students.universitasmulia.ac.id` dan mewajibkan verifikasi OTP sebelum pembuatan profil lewat RPC `complete_student_profile()`.
+   - **Email Templates > Confirm signup** dan **Magic Link**: pastikan kedua template mencantumkan `{{ .Token }}` agar kode OTP 6 digit muncul di email mahasiswa.
    - **URL Configuration > Redirect URLs**: tambahkan `technocare://reset-callback` agar tautan reset password di Android/iOS kembali ke aplikasi.
    - **Security**: aktifkan *Leaked Password Protection*.
 
-4. **Deploy seluruh Edge Functions:**
+4. **Deploy seluruh Edge Functions** (konfigurasi `verify_jwt` tersimpan di `supabase/config.toml`):
    ```bash
    supabase functions deploy admin-users
-   supabase functions deploy auth-login
+   supabase functions deploy auth-login --no-verify-jwt
+   supabase functions deploy auth-signup-otp --no-verify-jwt
    supabase functions deploy delete-account
    ```
 
@@ -60,7 +63,7 @@ Halaman Kebijakan Privasi (`docs/privacy-policy.html`) dan Penghapusan Akun (`do
 
 ## Cara Kerjanya
 
-- **Autentikasi & Profil**: mahasiswa mendaftar mandiri (Nama, NIM, Prodi, Email `@students.universitasmulia.ac.id`, Nomor Telepon, Password), memverifikasi OTP email, dan masuk memakai Email kampus atau NIM. Mahasiswa dapat mengubah nomor telepon/prodi, mengganti password, meminta reset password via email kampus, serta menghapus akun secara permanen langsung dari menu **Profil**. Admin melihat data mahasiswa secara read-only dan hanya mengelola akun teknisi.
+- **Autentikasi & Profil**: mahasiswa mendaftar mandiri dalam 3 tahap (verifikasi email `@students.universitasmulia.ac.id` -> masukkan kode OTP 6 digit -> lengkapi Nama, NIM, Program Studi, Nomor Telepon, dan Password minimal 8 karakter), lalu masuk memakai Email kampus atau NIM. Mahasiswa dapat mengubah nomor telepon/prodi, mengganti password, meminta reset password via email kampus, serta menghapus akun secara permanen langsung dari menu **Profil**. Admin melihat data mahasiswa secara read-only dan hanya mengelola akun teknisi.
 - **Hak Akses (RLS)**: diatur langsung di PostgreSQL dengan Row Level Security. Mahasiswa hanya dapat membaca profil miliknya sendiri, memperbarui konfirmasi/rating laporannya sendiri, dan membaca notifikasi miliknya. Master gedung dan kategori hanya dapat diubah oleh Admin.
 - **Kode Laporan**: kode unik (`LP-2026-0001`) dibuat di server melalui trigger database agar tidak bentrok saat beberapa pengguna melapor bersamaan.
 - **Foto & Bukti Perbaikan**: foto laporan dan foto bukti penanganan diunggah ke bucket Storage `report-photos`.

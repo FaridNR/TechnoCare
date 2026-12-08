@@ -19,7 +19,6 @@ class AppTheme {
 
   // Tactical Squircle Radii
   static const double radiusCard = 24.0;
-  static const double radiusHero = 28.0;
   static const double radiusPill = 36.0;
 
   // Soft Ambient Shadows
@@ -36,14 +35,6 @@ class AppTheme {
           color: const Color(0xFF0A2E17).withValues(alpha: 0.12),
           blurRadius: 24,
           offset: const Offset(0, 10),
-        ),
-      ];
-
-  static List<BoxShadow> get glowButtonShadow => [
-        BoxShadow(
-          color: primary.withValues(alpha: 0.35),
-          blurRadius: 16,
-          offset: const Offset(0, 6),
         ),
       ];
 

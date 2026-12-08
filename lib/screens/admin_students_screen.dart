@@ -405,7 +405,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.primaryContainer,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppTheme.mintAccent),
                   ),
                   child: Icon(
                     isStudentTab ? Icons.people_alt_rounded : Icons.engineering_rounded,
@@ -624,7 +624,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                   decoration: BoxDecoration(
                                     color: AppTheme.primaryContainer,
                                     shape: BoxShape.circle,
-                                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                                    border: Border.all(color: AppTheme.mintAccent),
                                   ),
                                   child: Icon(
                                     isStudentTab ? Icons.person_search_rounded : Icons.engineering_outlined,
@@ -677,7 +677,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                 ? 'NIM: ${account.nim ?? "-"}'
                                 : 'Username: ${account.username}';
                             final deptText = account.isMahasiswa
-                                ? (account.prodi ?? 'S1 Informatika')
+                                ? (account.prodi ?? 'Program Studi belum diatur')
                                 : 'Teknisi Sarpras UM';
 
                             return Card(
@@ -697,7 +697,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                       decoration: BoxDecoration(
                                         color: AppTheme.primaryContainer,
                                         shape: BoxShape.circle,
-                                        border: Border.all(color: const Color(0xFFA7F3D0), width: 1.5),
+                                        border: Border.all(color: AppTheme.mintAccent, width: 1.5),
                                       ),
                                       alignment: Alignment.center,
                                       child: account.isTeknisi
@@ -789,7 +789,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                         onSelected: (action) {
                                           if (action == 'edit') {
                                             _showAddOrEditTechnicianDialog(account);
-                                          } else if (action == 'change_password' || action == 'reset') {
+                                          } else if (action == 'change_password') {
                                             _showChangePasswordDialog(account);
                                           } else if (action == 'delete') {
                                             _confirmDeleteAccount(account);

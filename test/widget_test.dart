@@ -950,21 +950,21 @@ void main() {
   testWidgets('Regression B & C: AdminStudents menu has zero overflow, proofPhotos not duplicated, closed tickets locked, and StudentHome ignores rejected', (WidgetTester tester) async {
     final repo = fakeRepository();
     // Mahasiswa kedua mendaftar mandiri dan verifikasi OTP email
+    expect(await repo.requestStudentSignupOtp('budi@students.universitasmulia.ac.id'), isNull);
     expect(
-      await repo.signUpStudent(
-        name: 'Budi',
-        nim: '2411002',
-        prodi: 'S1 Informatika',
+      await repo.verifyStudentSignupEmailOtp(
         email: 'budi@students.universitasmulia.ac.id',
-        phone: '081233445566',
-        password: 'passwordBudi',
+        token: '123456',
       ),
       isNull,
     );
     expect(
-      await repo.verifyStudentSignupOtp(
-        email: 'budi@students.universitasmulia.ac.id',
-        token: '123456',
+      await repo.completeStudentSignupProfile(
+        name: 'Budi',
+        nim: '2411002',
+        prodi: 'S1 Informatika',
+        phone: '081233445566',
+        password: 'passwordBudi',
       ),
       isNull,
     );
@@ -1135,21 +1135,21 @@ void main() {
 
     final server = FakeServer()..realtime = true;
     final repo = fakeRepository(server);
+    expect(await repo.requestStudentSignupOtp('budi@students.universitasmulia.ac.id'), isNull);
     expect(
-      await repo.signUpStudent(
-        name: 'Budi',
-        nim: '2411002',
-        prodi: 'S1 Informatika',
+      await repo.verifyStudentSignupEmailOtp(
         email: 'budi@students.universitasmulia.ac.id',
-        phone: '081233445566',
-        password: 'passwordBudi',
+        token: '123456',
       ),
       isNull,
     );
     expect(
-      await repo.verifyStudentSignupOtp(
-        email: 'budi@students.universitasmulia.ac.id',
-        token: '123456',
+      await repo.completeStudentSignupProfile(
+        name: 'Budi',
+        nim: '2411002',
+        prodi: 'S1 Informatika',
+        phone: '081233445566',
+        password: 'passwordBudi',
       ),
       isNull,
     );
@@ -1897,6 +1897,18 @@ void main() {
 
     expect(find.widgetWithText(ChoiceChip, 'Diperbaiki'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Selesai'), findsNothing);
+    final lockedTechField1 = find.byKey(const Key('locked_technician_name_field'));
+    expect(lockedTechField1, findsOneWidget);
+    expect(tester.widget<TextFormField>(lockedTechField1).enabled, isFalse);
+    expect(find.textContaining('Terkunci sesuai nama teknisi'), findsOneWidget);
+    expect(
+      repo.claimReportByTechnician(
+        reportId: report.id,
+        technicianName: 'Teknisi Bajakan',
+        note: 'Coba ambil ulang',
+      ),
+      isFalse,
+    );
     final pickDiperbaikiBtn = find.widgetWithText(ElevatedButton, 'Pilih Foto');
     await tester.ensureVisible(pickDiperbaikiBtn);
     await tester.pumpAndSettle();
@@ -1922,6 +1934,9 @@ void main() {
 
     expect(find.widgetWithText(ChoiceChip, 'Selesai'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Diproses'), findsNothing);
+    final lockedTechField2 = find.byKey(const Key('locked_technician_name_field'));
+    expect(lockedTechField2, findsOneWidget);
+    expect(tester.widget<TextFormField>(lockedTechField2).enabled, isFalse);
     final pickSelesaiBtn = find.widgetWithText(ElevatedButton, 'Pilih Foto');
     await tester.ensureVisible(pickSelesaiBtn);
     await tester.pumpAndSettle();
@@ -1937,6 +1952,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.findReportById(report.id)!.status, ReportStatus.selesai);
+    expect(repo.findReportById(report.id)!.assignedTechnician, 'Mas Hendra');
     expect(repo.findReportById(report.id)!.isWaitingStudentConfirmation, isTrue);
   });
 
@@ -1949,26 +1965,36 @@ void main() {
     await tester.pumpWidget(TechnoCareApp(repository: repo));
     await tester.pumpAndSettle();
 
-    // Pindah ke tab Sign Up
+    // Pindah ke tab Sign Up -> Langkah 1/3 hanya menampilkan input Email Kampus
     await tester.tap(find.byKey(const Key('auth_tab_signup')));
     await tester.pumpAndSettle();
-
-    // 1. Coba daftar pakai Gmail -> ditolak validator domain kampus
-    await tester.enterText(find.byKey(const Key('signup_name_field')), 'Dewi Lestari');
-    await tester.enterText(find.byKey(const Key('signup_nim_field')), '2411088');
-    await tester.enterText(find.byKey(const Key('signup_email_field')), 'dewi@gmail.com');
-    await tester.enterText(find.byKey(const Key('signup_phone_field')), '081299887766');
-    await tester.enterText(find.byKey(const Key('signup_password_field')), 'Rahasia123');
-    await tester.enterText(find.byKey(const Key('signup_confirm_password_field')), 'Rahasia123');
+    expect(find.byKey(const Key('signup_email_field')), findsOneWidget);
+    expect(find.byKey(const Key('signup_name_field')), findsNothing);
+    expect(find.byKey(const Key('signup_nim_field')), findsNothing);
+    expect(find.byKey(const Key('signup_password_field')), findsNothing);
 
     final signUpBtn = find.byKey(const Key('signup_submit_button'));
+
+    // 1a. Coba daftar pakai Gmail -> ditolak validator domain kampus
+    await tester.enterText(find.byKey(const Key('signup_email_field')), 'dewi@gmail.com');
     await tester.ensureVisible(signUpBtn);
     await tester.tap(signUpBtn);
     await tester.pumpAndSettle();
     expect(find.textContaining('@students.universitasmulia.ac.id'), findsWidgets);
-    expect(find.text('Verifikasi Email Kampus'), findsNothing);
+    expect(find.byKey(const Key('otp_code_field')), findsNothing);
 
-    // 2. Ganti ke email kampus resmi dan kirim OTP
+    // 1b. Email kampus yang sudah terdaftar ditolak sebelum kirim OTP
+    await tester.enterText(
+      find.byKey(const Key('signup_email_field')),
+      'farid@students.universitasmulia.ac.id',
+    );
+    await tester.ensureVisible(signUpBtn);
+    await tester.tap(signUpBtn);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('sudah terdaftar'), findsOneWidget);
+    expect(find.byKey(const Key('otp_code_field')), findsNothing);
+
+    // 2. Email kampus baru -> kirim OTP dan masuk ke Langkah 2/3
     await tester.enterText(
       find.byKey(const Key('signup_email_field')),
       'dewi@students.universitasmulia.ac.id',
@@ -1977,7 +2003,7 @@ void main() {
     await tester.tap(signUpBtn);
     await tester.pumpAndSettle();
 
-    expect(find.text('Verifikasi Email Kampus'), findsOneWidget);
+    expect(find.byKey(const Key('otp_code_field')), findsOneWidget);
     expect(server.pendingOtpByEmail['dewi@students.universitasmulia.ac.id'], '123456');
 
     // 3. OTP salah ditolak
@@ -1986,13 +2012,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Kode OTP salah'), findsOneWidget);
 
-    // 4. OTP benar -> langsung masuk ke Beranda Mahasiswa
+    // 4. OTP benar -> lanjut ke Langkah 3/3 (Lengkapi Data Diri)
     await tester.enterText(find.byKey(const Key('otp_code_field')), '123456');
     await tester.tap(find.byKey(const Key('otp_verify_button')));
     await tester.pumpAndSettle();
+    expect(repo.isLoggedIn, isFalse);
+    expect(repo.isSignupProfilePending, isTrue);
+    expect(find.text('Lengkapi Data Diri'), findsOneWidget);
+    expect(find.byKey(const Key('verified_email_badge')), findsOneWidget);
+
+    // 5. Isi data diri & password pada Langkah 3/3 -> masuk ke Beranda Mahasiswa
+    await tester.enterText(find.byKey(const Key('signup_name_field')), 'Dewi Lestari');
+    await tester.enterText(find.byKey(const Key('signup_nim_field')), '2411088');
+    await tester.enterText(find.byKey(const Key('signup_phone_field')), '081299887766');
+    await tester.enterText(find.byKey(const Key('signup_password_field')), 'Rahasia123');
+    await tester.enterText(find.byKey(const Key('signup_confirm_password_field')), 'Rahasia123');
+
+    final completeBtn = find.byKey(const Key('complete_profile_submit_button'));
+    await tester.ensureVisible(completeBtn);
+    await tester.tap(completeBtn);
+    await tester.pumpAndSettle();
+    expect(repo.isLoggedIn, isTrue);
+    expect(repo.isSignupProfilePending, isFalse);
     expect(find.text('Dewi Lestari'), findsOneWidget);
 
-    // 5. Logout -> login ulang dengan Email kampus & dengan NIM
+    // 6. Logout -> login ulang dengan Email kampus & dengan NIM
     repo.logout();
     await tester.pumpAndSettle();
     expect(

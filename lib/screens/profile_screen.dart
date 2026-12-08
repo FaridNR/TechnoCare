@@ -211,7 +211,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required VoidCallback onTap,
     bool isDestructive = false,
   }) {
-    final iconBg = isDestructive ? const Color(0xFFFEE2E2) : AppTheme.primaryContainer;
+    final iconBg = isDestructive ? AppTheme.urgentContainer : AppTheme.primaryContainer;
     final iconColor = isDestructive ? AppTheme.urgentRed : AppTheme.primaryDark;
     final titleColor = isDestructive ? AppTheme.urgentRed : AppTheme.textPrimary;
 
@@ -312,12 +312,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             height: 60,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: user.isMahasiswa
-                                  ? AppTheme.primaryContainer
-                                  : const Color(0xFFDCFCE7),
+                              color: AppTheme.primaryContainer,
                               border: Border.all(
                                 color: user.isMahasiswa
-                                    ? const Color(0xFFA7F3D0)
+                                    ? AppTheme.mintAccent
                                     : AppTheme.primary,
                                 width: 2,
                               ),
@@ -420,7 +418,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                   ),
                                   Text(
-                                    user.prodi ?? 'S1 Informatika',
+                                    user.prodi ?? 'Program Studi belum diatur',
                                     style: const TextStyle(
                                       fontSize: 12.5,
                                       color: AppTheme.textSecondary,
@@ -718,7 +716,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEE2E2),
+                      color: AppTheme.urgentContainer,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -945,7 +943,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEE2E2),
+                        color: AppTheme.urgentContainer,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -1175,7 +1173,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEE2E2),
+                        color: AppTheme.urgentContainer,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(

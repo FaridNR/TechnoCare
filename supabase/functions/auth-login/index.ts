@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const STUDENT_EMAIL_DOMAIN = "@students.universitasmulia.ac.id";
+const CAMPUS_EMAIL_REGEX = /^[a-z0-9._+-]+@students\.universitasmulia\.ac\.id$/;
 const WINDOW_MS = 5 * 60 * 1000;
 const ID_MAX_ATTEMPTS = 5;
 const ID_LOCK_MS = 60 * 1000;
@@ -80,29 +81,13 @@ async function recordFailure(
   maxAttempts: number,
   lockMs: number,
 ): Promise<void> {
-  const now = new Date();
-  const { data: existing } = await admin
-    .from("auth_login_attempts")
-    .select("attempts, window_started_at")
-    .eq("key", key)
-    .maybeSingle();
-
-  const windowStart = existing?.window_started_at
-    ? new Date(existing.window_started_at as string)
-    : now;
-  const expired = now.getTime() - windowStart.getTime() > WINDOW_MS;
-  const nextAttempts = expired ? 1 : Number(existing?.attempts ?? 0) + 1;
-  const nextWindowStart = expired ? now : windowStart;
-  const lockedUntil = nextAttempts >= maxAttempts
-    ? new Date(now.getTime() + lockMs).toISOString()
-    : null;
-
-  await admin.from("auth_login_attempts").upsert({
-    key,
-    attempts: nextAttempts >= maxAttempts ? 0 : nextAttempts,
-    window_started_at: nextWindowStart.toISOString(),
-    locked_until: lockedUntil,
+  const { error } = await admin.rpc("record_auth_attempt", {
+    p_key: key,
+    p_window_ms: WINDOW_MS,
+    p_max_attempts: maxAttempts,
+    p_lock_ms: lockMs,
   });
+  if (error) console.error("record_auth_attempt error:", error.message);
 }
 
 Deno.serve(async (req) => {
@@ -169,7 +154,7 @@ Deno.serve(async (req) => {
 
   if (rawIdentifier.includes("@")) {
     const cleanEmail = rawIdentifier.toLowerCase();
-    if (!cleanEmail.endsWith(STUDENT_EMAIL_DOMAIN)) {
+    if (!CAMPUS_EMAIL_REGEX.test(cleanEmail)) {
       return reply(
         headers,
         {
@@ -224,7 +209,7 @@ Deno.serve(async (req) => {
       return reply(headers, { error: "invalid_credentials", message: "Email/NIM atau password salah." }, 401);
     }
 
-    if (profileRole === "mahasiswa" && !authEmail.endsWith(STUDENT_EMAIL_DOMAIN)) {
+    if (profileRole === "mahasiswa" && !CAMPUS_EMAIL_REGEX.test(authEmail)) {
       return reply(
         headers,
         {

@@ -14,6 +14,7 @@ import 'package:techno_care/screens/profile_screen.dart';
 import 'package:techno_care/screens/report_detail_screen.dart';
 import 'package:techno_care/screens/student_views.dart';
 import 'package:techno_care/screens/technician_views.dart';
+import 'package:techno_care/state/facility_repository.dart';
 import 'package:techno_care/widgets/report_ticket_card.dart';
 
 import 'support/fake_facility_database.dart';
@@ -22,44 +23,37 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('QA Negative Auth & OTP Regression', () {
-    test('rejects duplicate NIM, duplicate email, and non-campus emails on signup', () async {
+    test('rejects non-campus emails, duplicate email, and duplicate NIM across 3-step signup', () async {
       final server = FakeServer();
       final repo = fakeRepository(server);
 
       expect(
-        await repo.signUpStudent(
-          name: 'Luar Kampus',
-          nim: '2411099',
-          prodi: 'S1 Informatika',
-          email: 'luar@gmail.com',
-          phone: '081234567899',
-          password: 'Password123',
-        ),
+        await repo.requestStudentSignupOtp('luar@gmail.com'),
         contains('students.universitasmulia.ac.id'),
       );
 
       expect(
-        await repo.signUpStudent(
+        await repo.requestStudentSignupOtp('farid@students.universitasmulia.ac.id'),
+        contains('Email kampus ini sudah terdaftar'),
+      );
+
+      expect(await repo.requestStudentSignupOtp('baru@students.universitasmulia.ac.id'), isNull);
+      expect(
+        await repo.verifyStudentSignupEmailOtp(
+          email: 'baru@students.universitasmulia.ac.id',
+          token: '123456',
+        ),
+        isNull,
+      );
+      expect(
+        await repo.completeStudentSignupProfile(
           name: 'Duplikat NIM',
           nim: '2411001',
           prodi: 'S1 Informatika',
-          email: 'baru@students.universitasmulia.ac.id',
           phone: '081234567899',
           password: 'Password123',
         ),
         contains('NIM sudah terdaftar'),
-      );
-
-      expect(
-        await repo.signUpStudent(
-          name: 'Duplikat Email',
-          nim: '2411098',
-          prodi: 'S1 Informatika',
-          email: 'farid@students.universitasmulia.ac.id',
-          phone: '081234567899',
-          password: 'Password123',
-        ),
-        contains('Email kampus ini sudah terdaftar'),
       );
     });
 
@@ -67,17 +61,19 @@ void main() {
       final server = FakeServer();
       final repo = fakeRepository(server);
 
-      expect(
-        await repo.signUpStudent(
-          name: 'Siti Rahma',
-          nim: '2411055',
-          prodi: 'S1 Farmasi',
-          email: 'siti@students.universitasmulia.ac.id',
-          phone: '081255667788',
-          password: 'RahmaPassword1',
-        ),
-        isNull,
-      );
+      // Simulasi akun lama yang belum verifikasi OTP email
+      server.passwords['2411055'] = 'RahmaPassword1';
+      server.users.add(AppUser(
+        id: 'u_siti_unconfirmed',
+        username: '2411055',
+        role: UserRole.mahasiswa,
+        name: 'Siti Rahma',
+        nim: '2411055',
+        prodi: 'S1 Farmasi',
+        email: 'siti@students.universitasmulia.ac.id',
+        phone: '081255667788',
+      ));
+      server.pendingOtpByEmail['siti@students.universitasmulia.ac.id'] = '123456';
 
       // 6 percobaan domain non-kampus tidak memicu lockout brute-force
       for (int i = 0; i < 6; i++) {
@@ -101,9 +97,9 @@ void main() {
       expect(await repo.resendStudentSignupOtp('siti@students.universitasmulia.ac.id'), isNull);
       expect(server.resendOtpCount, 1);
 
-      // Verifikasi OTP berhasil -> langsung login
+      // Verifikasi OTP berhasil -> karena profil sudah ada, langsung login
       expect(
-        await repo.verifyStudentSignupOtp(
+        await repo.verifyStudentSignupEmailOtp(
           email: 'siti@students.universitasmulia.ac.id',
           token: '123456',
         ),
@@ -111,6 +107,192 @@ void main() {
       );
       expect(repo.isLoggedIn, isTrue);
       expect(repo.currentUser?.nim, '2411055');
+    });
+
+    test('OTP-first 3-step signup rejects non-campus and registered emails before OTP, validates duplicate NIM on step 3, and supports retry', () async {
+      final server = FakeServer();
+      final repo = fakeRepository(server);
+
+      // Langkah 1: domain non-kampus & email terdaftar ditolak sebelum OTP dikirim
+      expect(
+        await repo.requestStudentSignupOtp('luar@gmail.com'),
+        contains('students.universitasmulia.ac.id'),
+      );
+      expect(
+        await repo.requestStudentSignupOtp('farid@students.universitasmulia.ac.id'),
+        contains('sudah terdaftar'),
+      );
+      expect(server.pendingOtpByEmail, isEmpty);
+
+      // Langkah 1 valid -> OTP dikirim
+      expect(
+        await repo.requestStudentSignupOtp('budi@students.universitasmulia.ac.id'),
+        isNull,
+      );
+      expect(server.pendingOtpByEmail['budi@students.universitasmulia.ac.id'], '123456');
+
+      // Langkah 2: OTP salah ditolak
+      expect(
+        await repo.verifyStudentSignupEmailOtp(
+          email: 'budi@students.universitasmulia.ac.id',
+          token: '999999',
+        ),
+        contains('Kode OTP salah'),
+      );
+      expect(repo.isSignupProfilePending, isFalse);
+
+      // Langkah 2: OTP benar -> belum login, masuk pending isi data diri
+      expect(
+        await repo.verifyStudentSignupEmailOtp(
+          email: 'budi@students.universitasmulia.ac.id',
+          token: '123456',
+        ),
+        isNull,
+      );
+      expect(repo.isLoggedIn, isFalse);
+      expect(repo.isSignupProfilePending, isTrue);
+      expect(repo.pendingSignupEmail, 'budi@students.universitasmulia.ac.id');
+
+      // Langkah 3: NIM duplikat ditolak, retry dengan NIM unik berhasil
+      expect(
+        await repo.completeStudentSignupProfile(
+          name: 'Budi Santoso',
+          nim: '2411001',
+          prodi: 'S1 Informatika',
+          phone: '081234567800',
+          password: 'PasswordBudi1',
+        ),
+        contains('NIM sudah terdaftar'),
+      );
+      expect(repo.isLoggedIn, isFalse);
+
+      expect(
+        await repo.completeStudentSignupProfile(
+          name: 'Budi Santoso',
+          nim: '2411099',
+          prodi: 'S1 Teknologi Informasi',
+          phone: '081234567800',
+          password: 'PasswordBudi1',
+        ),
+        isNull,
+      );
+      expect(repo.isLoggedIn, isTrue);
+      expect(repo.isSignupProfilePending, isFalse);
+      expect(repo.currentUser?.nim, '2411099');
+      expect(repo.currentUser?.prodi, 'S1 Teknologi Informasi');
+      expect(repo.currentUser?.email, 'budi@students.universitasmulia.ac.id');
+    });
+
+    test('Technician assigned name stays locked across status updates and after student reopen', () async {
+      final server = FakeServer();
+      final repo = fakeRepository(server);
+
+      await repo.login('2411001', '2411001');
+      final report = await repo.createReport(
+        categoryId: 'cat_ac',
+        categoryName: 'AC & Pendingin Ruangan',
+        building: 'Gedung Putih',
+        room: 'Ruang 204',
+        title: 'AC bocor',
+        description: 'Air menetes dari unit indoor.',
+        photos: ['assets/images/sample_report.jpg'],
+      );
+      repo.logout();
+
+      await repo.login('admin', '123456');
+      expect(
+        repo.updateReportStatus(
+          reportId: report.id,
+          nextStatus: ReportStatus.diproses,
+          note: 'Diteruskan ke teknisi.',
+        ),
+        isTrue,
+      );
+      repo.logout();
+
+      await repo.login('teknisi1', '123456');
+      // Ambil tugas pertama kali -> nama teknisi tersimpan
+      expect(
+        repo.claimReportByTechnician(
+          reportId: report.id,
+          technicianName: 'Pak Agus',
+          note: 'Menuju ruang 204.',
+        ),
+        isTrue,
+      );
+      expect(repo.findReportById(report.id)!.assignedTechnician, 'Pak Agus');
+
+      // Ambil tugas ulang untuk mengganti nama -> ditolak
+      expect(
+        repo.claimReportByTechnician(
+          reportId: report.id,
+          technicianName: 'Pak Budi',
+          note: 'Coba ganti nama.',
+        ),
+        isFalse,
+      );
+      expect(repo.findReportById(report.id)!.assignedTechnician, 'Pak Agus');
+
+      // Diproses -> Diperbaiki dengan mencoba passing nama berbeda -> tetap terkunci Pak Agus
+      expect(
+        repo.updateReportStatus(
+          reportId: report.id,
+          nextStatus: ReportStatus.diperbaiki,
+          note: 'Pipa pembuangan dibersihkan.',
+          assignedTechnician: 'Pak Budi',
+          proofPhotoUrl: 'assets/images/sample_report.jpg',
+        ),
+        isTrue,
+      );
+      expect(repo.findReportById(report.id)!.assignedTechnician, 'Pak Agus');
+
+      // Diperbaiki -> Selesai dengan mencoba passing nama berbeda -> tetap terkunci Pak Agus
+      expect(
+        repo.updateReportStatus(
+          reportId: report.id,
+          nextStatus: ReportStatus.selesai,
+          note: 'AC sudah normal.',
+          assignedTechnician: 'Teknisi Lain',
+          proofPhotoUrl: 'assets/images/sample_report.jpg',
+        ),
+        isTrue,
+      );
+      expect(repo.findReportById(report.id)!.assignedTechnician, 'Pak Agus');
+      repo.logout();
+
+      // Mahasiswa reopen -> kembali ke Diproses, nama teknisi tetap terkunci Pak Agus
+      await repo.login('2411001', '2411001');
+      expect(
+        repo.reopenReportByStudent(
+          reportId: report.id,
+          reason: 'Masih ada tetesan air di sudut kanan.',
+        ),
+        isTrue,
+      );
+      repo.logout();
+
+      await repo.login('teknisi1', '123456');
+      expect(repo.findReportById(report.id)!.status, ReportStatus.diproses);
+      expect(repo.findReportById(report.id)!.assignedTechnician, 'Pak Agus');
+      expect(
+        repo.claimReportByTechnician(
+          reportId: report.id,
+          technicianName: 'Teknisi Baru',
+          note: 'Coba ambil ulang setelah reopen.',
+        ),
+        isFalse,
+      );
+      expect(
+        repo.updateReportStatus(
+          reportId: report.id,
+          nextStatus: ReportStatus.diperbaiki,
+          note: 'Drainase dibersihkan ulang.',
+          assignedTechnician: 'Teknisi Baru',
+          proofPhotoUrl: 'assets/images/sample_report.jpg',
+        ),
+        isTrue,
+      );
+      expect(repo.findReportById(report.id)!.assignedTechnician, 'Pak Agus');
     });
   });
 
@@ -351,17 +533,23 @@ void main() {
     test('QA-01: Mahasiswa only loads own profile row (cannot read other students PII)', () async {
       final server = FakeServer();
       final repo = fakeRepository(server);
-      await repo.signUpStudent(
-        name: 'Mahasiswa Lain',
-        nim: '2411090',
-        prodi: 'S1 Hukum',
-        email: 'lain@students.universitasmulia.ac.id',
-        phone: '081900001111',
-        password: 'PasswordLain1',
+      expect(await repo.requestStudentSignupOtp('lain@students.universitasmulia.ac.id'), isNull);
+      expect(
+        await repo.verifyStudentSignupEmailOtp(
+          email: 'lain@students.universitasmulia.ac.id',
+          token: '123456',
+        ),
+        isNull,
       );
-      await repo.verifyStudentSignupOtp(
-        email: 'lain@students.universitasmulia.ac.id',
-        token: '123456',
+      expect(
+        await repo.completeStudentSignupProfile(
+          name: 'Mahasiswa Lain',
+          nim: '2411090',
+          prodi: 'S1 Hukum',
+          phone: '081900001111',
+          password: 'PasswordLain1',
+        ),
+        isNull,
       );
 
       // Mahasiswa hanya melihat profil miliknya sendiri (bukan Farid, Admin, atau Teknisi)
@@ -481,14 +669,18 @@ void main() {
     testWidgets('QA-07: unconfirmed student logging in via NIM can open OTP verification screen', (tester) async {
       final server = FakeServer();
       final repo = fakeRepository(server);
-      await repo.signUpStudent(
+      server.passwords['2411066'] = 'RinaPassword1';
+      server.users.add(AppUser(
+        id: 'u_rina_unconfirmed',
+        username: '2411066',
+        role: UserRole.mahasiswa,
         name: 'Rina',
         nim: '2411066',
         prodi: 'S1 Akuntansi',
         email: 'rina@students.universitasmulia.ac.id',
         phone: '081266778899',
-        password: 'RinaPassword1',
-      );
+      ));
+      server.pendingOtpByEmail['rina@students.universitasmulia.ac.id'] = '123456';
 
       await tester.pumpWidget(TechnoCareApp(repository: repo));
       await tester.pumpAndSettle();
@@ -871,6 +1063,351 @@ void main() {
       expect(await repo.completePasswordRecovery('MuliaAman2026'), isNull);
       expect(await repo.login('2411001', 'MuliaAman2026'), isTrue);
     });
+
+    testWidgets('3-step Sign Up and locked technician sheet render cleanly on 320px viewport at 1.25x text scale', (tester) async {
+      tester.view.physicalSize = const Size(320 * 2, 640 * 2);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final server = FakeServer();
+      final repo = fakeRepository(server);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 640),
+            textScaler: TextScaler.linear(1.25),
+          ),
+          child: MaterialApp(home: LoginScreen(repository: repo)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Step 1
+      await tester.tap(find.byKey(const Key('auth_tab_signup')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Step 2
+      await tester.enterText(
+        find.byKey(const Key('signup_email_field')),
+        'nadia@students.universitasmulia.ac.id',
+      );
+      await tester.ensureVisible(find.byKey(const Key('signup_submit_button')));
+      await tester.tap(find.byKey(const Key('signup_submit_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('otp_code_field')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Tunggu SnackBar selesai agar tidak menutupi tombol di layar 320x640
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      // Step 3
+      await tester.enterText(find.byKey(const Key('otp_code_field')), '123456');
+      await tester.ensureVisible(find.byKey(const Key('otp_verify_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('otp_verify_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('verified_email_badge')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      // Cancel Step 3 returns to login cleanly
+      await tester.ensureVisible(find.byKey(const Key('complete_profile_cancel_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('complete_profile_cancel_button')));
+      await tester.pumpAndSettle();
+      expect(repo.isSignupProfilePending, isFalse);
+      expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Verifikasi modal status teknisi terkunci pada layar 320px / 1.25x
+      await repo.login('2411001', '2411001');
+      final report = await repo.createReport(
+        categoryId: 'cat_elec',
+        categoryName: 'Kelistrikan & Lampu',
+        building: 'Gedung Putih',
+        room: 'Ruang 101',
+        title: 'Lampu berkedip',
+        description: 'Lampu depan kelas berkedip terus.',
+        photos: ['assets/images/sample_report.jpg'],
+      );
+      repo.logout();
+      await repo.login('admin', '123456');
+      repo.updateReportStatus(
+        reportId: report.id,
+        nextStatus: ReportStatus.diproses,
+        note: 'Teruskan ke teknisi.',
+      );
+      repo.logout();
+      await repo.login('teknisi1', '123456');
+      repo.claimReportByTechnician(
+        reportId: report.id,
+        technicianName: 'Mas Hendra',
+        note: 'Menuju ruang 101.',
+      );
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 640),
+            textScaler: TextScaler.linear(1.25),
+          ),
+          child: MaterialApp(
+            home: ReportDetailScreen(reportId: report.id, repository: repo),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final updateProgressBtn = find.text('Perbarui Progres Perbaikan (Teknisi)');
+      await tester.ensureVisible(updateProgressBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(updateProgressBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('locked_technician_name_field')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('Paket A regressions: initPreferences guard, session cleanup, snapshot queue isolation, and support rollback', () async {
+      // 1. initPreferences tidak menghapus sesi yang sudah login atau pending signup profile
+      final server = FakeServer();
+      final db = FakeFacilityDatabase(server);
+      final repo = FacilityRepository(database: db);
+
+      expect(await repo.login('2411001', '2411001'), isTrue);
+      await repo.initPreferences();
+      expect(repo.isLoggedIn, isTrue);
+      expect(db.hasSession, isTrue);
+
+      // 2. cancelPasswordRecovery membersihkan sesi, user, dan data cache lokal
+      await repo.createReport(
+        categoryId: 'cat_ac',
+        categoryName: 'AC & Pendingin Ruangan',
+        building: 'Gedung Putih',
+        room: 'R-201',
+        title: 'AC tidak dingin',
+        description: 'Angin hangat.',
+      );
+      await repo.flushDatabase();
+      server.triggerPasswordRecovery('u_farid');
+      expect(repo.isPasswordRecoveryPending, isTrue);
+      repo.cancelPasswordRecovery();
+      await repo.flushDatabase();
+      expect(repo.isPasswordRecoveryPending, isFalse);
+      expect(repo.isLoggedIn, isFalse);
+      expect(db.hasSession, isFalse);
+      expect(repo.reports, isEmpty);
+
+      // 3. Penghapusan akun dari jauh membersihkan sesi saat refresh
+      expect(await repo.login('teknisi1', '123456'), isTrue);
+      expect(repo.reports, isNotEmpty);
+      server.users.removeWhere((u) => u.id == 'u_teknisi');
+      await repo.refresh();
+      await repo.flushDatabase();
+      expect(repo.isLoggedIn, isFalse);
+      expect(db.hasSession, isFalse);
+      expect(repo.reports, isEmpty);
+
+      // 4. Rapid back-to-back technician transitions mengirim snapshot berurutan tanpa path lokal
+      final server2 = FakeServer();
+      final recordedUpdates = <(ReportStatus, List<String>)>[];
+      final spyDb = _RecordingFakeDatabase(server2, recordedUpdates);
+      final repo2 = FacilityRepository(database: spyDb);
+
+      await repo2.login('2411001', '2411001');
+      final rep = await repo2.createReport(
+        categoryId: 'cat_elec',
+        categoryName: 'Kelistrikan & Lampu',
+        building: 'Gedung Putih',
+        room: 'R-301',
+        title: 'Stop kontak longgar',
+        description: 'Kabel lepas.',
+      );
+      await repo2.flushDatabase();
+      repo2.logout();
+
+      await repo2.login('admin', '123456');
+      repo2.updateReportStatus(
+        reportId: rep.id,
+        nextStatus: ReportStatus.diproses,
+        note: 'Teruskan ke teknisi.',
+      );
+      await repo2.flushDatabase();
+      repo2.logout();
+
+      await repo2.login('teknisi1', '123456');
+      repo2.claimReportByTechnician(
+        reportId: rep.id,
+        technicianName: 'Mas Hendra',
+        note: 'Mulai perbaikan.',
+      );
+      await repo2.flushDatabase();
+      recordedUpdates.clear();
+
+      // Panggil Diproses -> Diperbaiki lalu langsung Diperbaiki -> Selesai tanpa await di antara keduanya
+      expect(
+        repo2.updateReportStatus(
+          reportId: rep.id,
+          nextStatus: ReportStatus.diperbaiki,
+          note: 'Tahap 3 dengan foto 1.',
+          proofPhotoUrl: '/tmp/local_proof_1.jpg',
+        ),
+        isTrue,
+      );
+      expect(
+        repo2.updateReportStatus(
+          reportId: rep.id,
+          nextStatus: ReportStatus.selesai,
+          note: 'Tahap 4 dengan foto 2.',
+          proofPhotoUrl: '/tmp/local_proof_2.jpg',
+        ),
+        isTrue,
+      );
+      await repo2.flushDatabase();
+
+      expect(recordedUpdates.length, 2);
+      expect(recordedUpdates[0].$1, ReportStatus.diperbaiki);
+      expect(recordedUpdates[0].$2.every((p) => p.startsWith('https://')), isTrue);
+      expect(recordedUpdates[0].$2.length, 1);
+      expect(recordedUpdates[1].$1, ReportStatus.selesai);
+      expect(recordedUpdates[1].$2.every((p) => p.startsWith('https://')), isTrue);
+      expect(recordedUpdates[1].$2.length, 2);
+
+      // 5. Support notification memakai ID deterministik & rollback jika server menolak
+      repo2.logout();
+      expect(await repo2.requestStudentSignupOtp('dina@students.universitasmulia.ac.id'), isNull);
+      expect(
+        await repo2.verifyStudentSignupEmailOtp(
+          email: 'dina@students.universitasmulia.ac.id',
+          token: '123456',
+        ),
+        isNull,
+      );
+      // initPreferences tidak boleh mengganggu sesi pending signup profile
+      await repo2.initPreferences();
+      expect(repo2.isSignupProfilePending, isTrue);
+
+      expect(
+        await repo2.completeStudentSignupProfile(
+          name: 'Dina Ayu',
+          nim: '2411077',
+          prodi: 'S1 Informatika',
+          phone: '081234560077',
+          password: 'PasswordDina1',
+        ),
+        isNull,
+      );
+
+      // Simulasi server sudah menolak support (mis. sudah masuk di server) -> rollback lokal
+      server2.reports.first.supporterNims.add('2411077');
+      expect(repo2.supportExistingReport(rep.id), isTrue);
+      expect(
+        repo2.notifications.any((n) => n.id == 'notif_sup_${rep.id}_2411077'),
+        isTrue,
+      );
+      await repo2.flushDatabase();
+      expect(
+        repo2.notifications.any((n) => n.id == 'notif_sup_${rep.id}_2411077'),
+        isFalse,
+      );
+      expect(repo2.findReportById(rep.id)!.meTooCount, 1);
+    });
+
+    testWidgets('Paket B regressions: KPI counts waiting-confirmation, modal errors do not stick global banner, and strict email/rating/recovery guards', (tester) async {
+      final server = FakeServer();
+      final repo = fakeRepository(server);
+
+      // 1. Strict campus email regex rejects wildcard '%' and double '@'
+      expect(isCampusStudentEmail('farid@students.universitasmulia.ac.id'), isTrue);
+      expect(isCampusStudentEmail('a%@students.universitasmulia.ac.id'), isFalse);
+      expect(isCampusStudentEmail('a@b@students.universitasmulia.ac.id'), isFalse);
+
+      // 2. Modal error (changePassword sama) mengisi lastDbError tapi TIDAK menyalakan global cloud_off banner
+      await repo.login('2411001', '2411001');
+      final changed = await repo.changePassword(
+        oldPassword: '2411001',
+        newPassword: '2411001',
+      );
+      expect(changed, isFalse);
+      expect(repo.lastDbError, contains('harus berbeda'));
+      expect(repo.hasGlobalDbError, isFalse);
+
+      // 3. rateReportByStudent menolak status selain selesai
+      final report = await repo.createReport(
+        categoryId: 'cat_ac',
+        categoryName: 'AC & Pendingin Ruangan',
+        building: 'Gedung Putih',
+        room: 'R-401',
+        title: 'AC berisik',
+        description: 'Fan bergetar.',
+      );
+      expect(
+        repo.rateReportByStudent(reportId: report.id, rating: 5, comment: 'Belum selesai'),
+        isFalse,
+      );
+      repo.logout();
+
+      // 4. KPI AdminStatsScreen tidak turun ke 0% saat tiket berstatus Selesai (menunggu konfirmasi 4/4)
+      await repo.login('admin', '123456');
+      repo.updateReportStatus(
+        reportId: report.id,
+        nextStatus: ReportStatus.diproses,
+        note: 'Teruskan.',
+      );
+      repo.logout();
+      await repo.login('teknisi1', '123456');
+      repo.claimReportByTechnician(reportId: report.id, technicianName: 'Mas Hendra', note: 'Ambil.');
+      repo.updateReportStatus(
+        reportId: report.id,
+        nextStatus: ReportStatus.diperbaiki,
+        note: 'Diperbaiki.',
+        proofPhotoUrl: 'assets/images/sample_report.jpg',
+      );
+      repo.updateReportStatus(
+        reportId: report.id,
+        nextStatus: ReportStatus.selesai,
+        note: 'Selesai.',
+        proofPhotoUrl: 'assets/images/sample_report.jpg',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdminStatsScreen(repository: repo, isTechnicianScope: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('50% Progres'), findsOneWidget);
+      expect(find.text('0% Progres'), findsNothing);
+      repo.logout();
+      await repo.flushDatabase();
+
+      // 5. completePasswordRecovery menampilkan pesan khusus saat same_password
+      server.triggerPasswordRecovery('u_farid');
+      expect(
+        await repo.completePasswordRecovery('2411001'),
+        contains('minimal 8 karakter'),
+      );
+      expect(await repo.completePasswordRecovery('MuliaBaru26'), isNull);
+      server.triggerPasswordRecovery('u_farid');
+      expect(
+        await repo.completePasswordRecovery('MuliaBaru26'),
+        contains('harus berbeda'),
+      );
+    });
   });
+}
+
+class _RecordingFakeDatabase extends FakeFacilityDatabase {
+  final List<(ReportStatus, List<String>)> recordedUpdates;
+
+  _RecordingFakeDatabase(super.server, this.recordedUpdates);
+
+  @override
+  Future<void> updateReport(FacilityReport r, {required bool asStaff}) async {
+    recordedUpdates.add((r.status, List<String>.from(r.proofPhotos)));
+    await super.updateReport(r, asStaff: asStaff);
+  }
 }
 

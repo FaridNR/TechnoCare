@@ -138,16 +138,30 @@ void main() {
     adminDevice.updateReportStatus(reportId: report.id, nextStatus: ReportStatus.diproses, note: 'Teruskan.');
     await adminDevice.flushDatabase();
 
-    // Teknisi memuat data sebelum mahasiswa memberi rating (tanpa Realtime)
+    // Teknisi menaikkan status ke Diperbaiki, lalu HP teknisi kedua memuat data sebelum mahasiswa memberi rating
     await techDevice.login('teknisi1', '123456');
-    studentDevice.rateReportByStudent(reportId: report.id, rating: 4, comment: 'Cepat ditanggapi.');
-    await studentDevice.flushDatabase();
-
-    techDevice.updateReportStatus(reportId: report.id, nextStatus: ReportStatus.diperbaiki, note: 'AP diganti.');
+    techDevice.updateReportStatus(reportId: report.id, nextStatus: ReportStatus.diperbaiki, note: 'AP diperiksa.');
     await techDevice.flushDatabase();
 
+    final staleTechDevice = fakeRepository(server);
+    await staleTechDevice.login('teknisi1', '123456');
+
+    techDevice.updateReportStatus(reportId: report.id, nextStatus: ReportStatus.selesai, note: 'AP diganti.');
+    await techDevice.flushDatabase();
+
+    await studentDevice.refresh();
+    expect(
+      studentDevice.rateReportByStudent(reportId: report.id, rating: 4, comment: 'Cepat ditanggapi.'),
+      isTrue,
+    );
+    await studentDevice.flushDatabase();
+
+    // HP teknisi yang belum refresh mengirim pembaruan status tanpa menimpa rating mahasiswa
+    staleTechDevice.updateReportStatus(reportId: report.id, nextStatus: ReportStatus.selesai, note: 'Konfirmasi ulang.');
+    await staleTechDevice.flushDatabase();
+
     final stored = server.reports.single;
-    expect(stored.status, ReportStatus.diperbaiki);
+    expect(stored.status, ReportStatus.selesai);
     expect(stored.rating, 4);
     expect(stored.ratingComment, 'Cepat ditanggapi.');
   });

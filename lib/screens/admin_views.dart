@@ -92,7 +92,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.primaryContainer,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppTheme.mintAccent),
                   ),
                   child: const Icon(Icons.shield_outlined, color: AppTheme.primaryDark, size: 20),
                 ),
@@ -225,7 +225,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 decoration: BoxDecoration(
                                   color: AppTheme.primaryContainer,
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                                  border: Border.all(color: AppTheme.mintAccent),
                                 ),
                                 child: const Icon(Icons.inbox_rounded, size: 32, color: AppTheme.primaryDark),
                               ),
@@ -542,7 +542,10 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         final total = reports.length;
         final completed = reports.where((r) => r.isTrulyCompleted).length;
         final inProgress = reports
-            .where((r) => r.status == ReportStatus.diproses || r.status == ReportStatus.diperbaiki)
+            .where((r) =>
+                r.status == ReportStatus.diproses ||
+                r.status == ReportStatus.diperbaiki ||
+                r.isWaitingStudentConfirmation)
             .length;
         final rate = total > 0 ? (completed / total * 100).round() : 0;
         final rated = reports.where((r) => r.rating != null).toList();
@@ -568,7 +571,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.primaryContainer,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppTheme.mintAccent),
                   ),
                   child: const Icon(Icons.bar_chart_rounded, color: AppTheme.primaryDark, size: 20),
                 ),
@@ -1962,7 +1965,7 @@ class AdminMasterDataScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppTheme.primaryContainer,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppTheme.mintAccent),
                   ),
                   child: const Icon(Icons.domain_rounded, color: AppTheme.primaryDark, size: 20),
                 ),
@@ -2047,7 +2050,7 @@ class AdminMasterDataScreen extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: AppTheme.primaryContainer,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                        border: Border.all(color: AppTheme.mintAccent),
                       ),
                       alignment: Alignment.center,
                       child: Text(

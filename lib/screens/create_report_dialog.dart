@@ -8,12 +8,10 @@ import 'report_detail_screen.dart';
 
 class CreateReportScreen extends StatefulWidget {
   final FacilityRepository repository;
-  final String? initialTitle;
 
   const CreateReportScreen({
     super.key,
     required this.repository,
-    this.initialTitle,
   });
 
   @override
@@ -41,7 +39,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     final buildings = widget.repository.buildings;
     _selectedCategory = categories.isNotEmpty ? categories.first : null;
     _selectedBuilding = buildings.isNotEmpty ? buildings.first : '';
-    _titleController = TextEditingController(text: widget.initialTitle ?? '');
+    _titleController = TextEditingController();
   }
 
   @override

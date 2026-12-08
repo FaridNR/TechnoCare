@@ -7,21 +7,20 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/facility_models.dart';
 
-/// Akun internal Admin/Teknisi dipetakan ke email internal di Supabase Auth: `<id>@technocare.local`.
-/// Harus sama dengan AUTH_EMAIL_DOMAIN di supabase/functions/admin-users dan seed.sql.
-const String authEmailDomain = 'technocare.local';
-
 /// Domain email resmi kampus yang diizinkan untuk pendaftaran & login email mahasiswa.
 const String studentEmailDomain = 'students.universitasmulia.ac.id';
 
 /// Deep link untuk tautan reset password di aplikasi Android/iOS.
 const String resetPasswordMobileRedirectUrl = 'technocare://reset-callback';
 
+final RegExp _campusStudentEmailRegex = RegExp(
+  r'^[a-z0-9._+-]+@students\.universitasmulia\.ac\.id$',
+);
+
 /// Validasi apakah alamat email merupakan email resmi mahasiswa Universitas Mulia.
 bool isCampusStudentEmail(String email) {
   final clean = email.trim().toLowerCase();
-  final atIndex = clean.indexOf('@');
-  return atIndex > 0 && clean.endsWith('@$studentEmailDomain') && !clean.contains(' ');
+  return clean.length <= 150 && _campusStudentEmailRegex.hasMatch(clean);
 }
 
 /// Batas minimal panjang password TechnoCare (standar keamanan OWASP/NIST).
@@ -108,37 +107,20 @@ class FacilityDatabase {
   /// dan error jaringan lainnya supaya bisa dibedakan dari password salah.
   Future<String?> signIn(String identifier, String password) async {
     final clean = identifier.trim();
-    if (clean.contains('@')) {
-      final cleanEmail = clean.toLowerCase();
-      if (!isCampusStudentEmail(cleanEmail)) {
-        throw const AuthFailureException(
-          LoginStatus.invalidDomain,
-          'Login dengan email hanya diizinkan menggunakan @$studentEmailDomain.',
-        );
-      }
-      try {
-        final res = await _client.auth.signInWithPassword(
-          email: cleanEmail,
-          password: password,
-        );
-        return res.user?.id;
-      } on AuthApiException catch (e) {
-        final msg = e.message.toLowerCase();
-        if (e.code == 'email_not_confirmed' || msg.contains('email not confirmed')) {
-          throw const AuthFailureException(
-            LoginStatus.emailNotConfirmed,
-            'Akun belum diverifikasi. Masukkan kode OTP dari email kampusmu.',
-          );
-        }
-        if (e.statusCode == '400') return null;
-        rethrow;
-      }
+    if (clean.contains('@') && !isCampusStudentEmail(clean)) {
+      throw const AuthFailureException(
+        LoginStatus.invalidDomain,
+        'Login dengan email hanya diizinkan menggunakan @$studentEmailDomain.',
+      );
     }
 
     try {
       final res = await _client.functions.invoke(
         'auth-login',
-        body: {'identifier': clean, 'password': password},
+        body: {
+          'identifier': clean.contains('@') ? clean.toLowerCase() : clean,
+          'password': password,
+        },
       );
       final data = Map<String, dynamic>.from(res.data as Map);
       final refreshToken = data['refresh_token'] as String?;
@@ -172,15 +154,8 @@ class FacilityDatabase {
     }
   }
 
-  /// Mendaftarkan akun mahasiswa baru dan mengirim kode OTP ke email kampus.
-  Future<void> signUpStudent({
-    required String name,
-    required String nim,
-    required String prodi,
-    required String email,
-    required String phone,
-    required String password,
-  }) async {
+  /// Mengirim kode OTP verifikasi ke email kampus sebelum mahasiswa mengisi data diri.
+  Future<void> requestStudentSignupOtp(String email) async {
     final cleanEmail = email.trim().toLowerCase();
     if (!isCampusStudentEmail(cleanEmail)) {
       throw const BackendException(
@@ -188,48 +163,64 @@ class FacilityDatabase {
       );
     }
     try {
-      final res = await _client.auth.signUp(
-        email: cleanEmail,
-        password: password,
-        data: {
-          'name': name.trim(),
-          'nim': nim.trim(),
-          'prodi': prodi.trim(),
-          'phone': phone.trim(),
-        },
+      await _client.functions.invoke(
+        'auth-signup-otp',
+        body: {'email': cleanEmail},
       );
-      if (res.user != null && (res.user!.identities?.isEmpty ?? false)) {
-        throw const BackendException(
-          'Email kampus ini sudah terdaftar. Silakan login atau reset password.',
+    } on FunctionException catch (e) {
+      final details = e.details;
+      String? code;
+      String? message;
+      if (details is Map) {
+        code = details['error']?.toString();
+        message = details['message']?.toString();
+      }
+      if (code == 'already_registered' || e.status == 409) {
+        throw BackendException(
+          message ?? 'Email kampus ini sudah terdaftar. Silakan login atau reset password.',
         );
       }
-    } on AuthApiException catch (e) {
-      final msg = e.message.toLowerCase();
-      if (msg.contains('already registered') || msg.contains('user already exists')) {
-        throw const BackendException('Email kampus ini sudah terdaftar. Silakan login atau reset password.');
+      if (code == 'rate_limited' || e.status == 429) {
+        throw BackendException(
+          message ?? 'Terlalu banyak permintaan kirim OTP. Coba lagi beberapa saat lagi.',
+        );
       }
-      if (msg.contains('nim sudah terdaftar') || msg.contains('database error saving new user')) {
-        throw const BackendException('NIM atau email sudah terdaftar di TechnoCare.');
+      if (message != null && message.isNotEmpty) {
+        throw BackendException(message);
       }
-      if (msg.contains('rate limit') || e.statusCode == '429') {
-        throw const BackendException('Terlalu banyak permintaan kirim OTP. Coba lagi beberapa saat lagi.');
-      }
-      throw BackendException(e.message);
+      throw const BackendException('Gagal mengirim kode OTP. Silakan coba lagi.');
     }
   }
 
-  /// Memverifikasi kode OTP 6 digit dari email saat registrasi mahasiswa.
-  Future<String?> verifySignupOtp({
+  /// Memverifikasi kode OTP 6 digit dari email kampus (alur Sign Up OTP-first).
+  /// Mengembalikan userId jika profil sudah ada, atau null jika mahasiswa perlu melengkapi data diri.
+  Future<String?> verifyStudentSignupEmailOtp({
     required String email,
     required String token,
   }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanToken = token.trim();
+    if (!isCampusStudentEmail(cleanEmail)) {
+      throw const BackendException(
+        'Pendaftaran hanya diizinkan menggunakan email kampus @$studentEmailDomain.',
+      );
+    }
     try {
       final res = await _client.auth.verifyOTP(
-        type: OtpType.signup,
-        email: email.trim().toLowerCase(),
-        token: token.trim(),
+        type: OtpType.email,
+        email: cleanEmail,
+        token: cleanToken,
       );
-      return res.user?.id;
+      final user = res.user;
+      if (user == null) {
+        throw const BackendException('Verifikasi OTP gagal. Silakan periksa kembali kode OTP kamu.');
+      }
+      final existingProfile = await _client
+          .from('profiles')
+          .select('id')
+          .eq('id', user.id)
+          .maybeSingle();
+      return existingProfile != null ? user.id : null;
     } on AuthApiException catch (e) {
       final msg = e.message.toLowerCase();
       if (msg.contains('expired') || msg.contains('invalid') || e.statusCode == '403' || e.statusCode == '400') {
@@ -239,20 +230,45 @@ class FacilityDatabase {
     }
   }
 
-  /// Mengirim ulang kode OTP verifikasi ke email kampus.
-  Future<void> resendSignupOtp(String email) async {
+  /// Menyimpan password dan profil lengkap mahasiswa setelah email terverifikasi OTP.
+  Future<String> completeStudentSignupProfile({
+    required String name,
+    required String nim,
+    required String prodi,
+    required String phone,
+    required String password,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) {
+      throw const BackendException('Sesi verifikasi email berakhir. Silakan ulangi verifikasi OTP.');
+    }
     try {
-      await _client.auth.resend(
-        type: OtpType.signup,
-        email: email.trim().toLowerCase(),
-      );
+      await _client.auth.updateUser(UserAttributes(password: password));
     } on AuthApiException catch (e) {
-      if (e.statusCode == '429' || e.message.toLowerCase().contains('rate limit')) {
-        throw const BackendException('Tunggu sebentar sebelum mengirim ulang kode OTP.');
+      final msg = e.message.toLowerCase();
+      // Izinkan retry aman jika mahasiswa memperbaiki NIM duplikat dengan password yang sama.
+      if (e.code != 'same_password' && !msg.contains('different from the old password')) {
+        throw BackendException(e.message);
       }
+    }
+    try {
+      await _client.rpc(
+        'complete_student_profile',
+        params: {
+          'p_name': name.trim(),
+          'p_nim': nim.trim(),
+          'p_prodi': prodi.trim(),
+          'p_phone': phone.trim(),
+        },
+      );
+      return uid;
+    } on PostgrestException catch (e) {
       throw BackendException(e.message);
     }
   }
+
+  /// Mengirim ulang kode OTP verifikasi ke email kampus.
+  Future<void> resendSignupOtp(String email) => requestStudentSignupOtp(email);
 
   /// Mengirim tautan reset password ke email kampus yang terdaftar.
   Future<void> sendPasswordResetEmail(String email) async {
@@ -314,8 +330,16 @@ class FacilityDatabase {
 
   /// Menyimpan password baru setelah pengguna masuk melalui tautan reset password di email.
   Future<void> completePasswordRecovery(String newPassword) async {
-    await _client.auth.updateUser(UserAttributes(password: newPassword));
-    await _client.auth.signOut();
+    try {
+      await _client.auth.updateUser(UserAttributes(password: newPassword));
+    } on AuthApiException catch (e) {
+      final msg = e.message.toLowerCase();
+      if (e.code == 'same_password' || msg.contains('different from the old password')) {
+        throw const BackendException('Password baru harus berbeda dari password saat ini.');
+      }
+      throw BackendException(e.message);
+    }
+    await _client.auth.signOut().catchError((_) {});
   }
 
   Future<void> signOut() => _client.auth.signOut();
@@ -405,10 +429,6 @@ class FacilityDatabase {
   Future<void> updateProfile(AppUser user) => _client
       .from('profiles')
       .update({'name': user.name, 'prodi': user.prodi}).eq('id', user.id);
-
-  Future<void> syncReporterName(String nim, String newName) => _client
-      .from('reports')
-      .update({'reporter_name': newName}).eq('reporter_nim', nim);
 
   // Memuat seluruh data yang boleh dilihat akun ini (dibatasi RLS)
 
@@ -543,7 +563,11 @@ class FacilityDatabase {
     final ext = const {'png', 'webp', 'heic'}.contains(rawExt) ? rawExt : 'jpg';
     final bytes = ext == 'jpg' ? stripJpegExifMetadata(rawBytes) : rawBytes;
     final contentType = ext == 'jpg' ? 'image/jpeg' : 'image/$ext';
-    final objectPath = '${_client.auth.currentUser!.id}/${generateRandomPhotoFilename(ext)}';
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) {
+      throw const BackendException('Sesi login berakhir. Silakan login kembali sebelum mengunggah foto.');
+    }
+    final objectPath = '$uid/${generateRandomPhotoFilename(ext)}';
 
     final bucket = _client.storage.from(_photoBucket);
     await bucket.uploadBinary(objectPath, bytes, fileOptions: FileOptions(contentType: contentType));

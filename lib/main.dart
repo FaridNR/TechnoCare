@@ -209,7 +209,7 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
               color: isStudent ? AppTheme.primaryContainer : AppTheme.surfaceMuted,
               borderRadius: BorderRadius.circular(AppTheme.radiusPill),
               border: Border.all(
-                color: isStudent ? const Color(0xFFA7F3D0) : AppTheme.border,
+                color: isStudent ? AppTheme.mintAccent : AppTheme.border,
                 width: 1,
               ),
             ),
@@ -259,10 +259,10 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
       ),
       body: Column(
         children: [
-          if (widget.repository.lastDbError != null)
+          if (widget.repository.hasGlobalDbError)
             Material(
               key: const Key('global_db_error_banner'),
-              color: const Color(0xFFFEE2E2),
+              color: AppTheme.urgentContainer,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: Row(

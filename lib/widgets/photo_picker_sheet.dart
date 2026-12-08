@@ -101,11 +101,15 @@ class PhotoPickerHelper {
                 _buildSourceOption(
                   context: sheetContext,
                   icon: Icons.camera_alt_rounded,
-                  iconColor: const Color(0xFF15803D),
-                  iconBg: const Color(0xFFDCFCE7),
+                  iconColor: AppTheme.primary,
+                  iconBg: AppTheme.primaryContainer,
                   title: 'Ambil dari Kamera',
                   desc: 'Potret langsung kondisi fisik fasilitas di lokasi',
-                  onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+                  onTap: () {
+                    if (Navigator.canPop(sheetContext)) {
+                      Navigator.pop(sheetContext, ImageSource.camera);
+                    }
+                  },
                 ),
                 const SizedBox(height: 10),
 
@@ -117,7 +121,11 @@ class PhotoPickerHelper {
                   iconBg: const Color(0xFFDBEAFE),
                   title: 'Pilih dari Galeri',
                   desc: 'Pilih foto dokumentasi yang tersimpan di album ponsel',
-                  onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+                  onTap: () {
+                    if (Navigator.canPop(sheetContext)) {
+                      Navigator.pop(sheetContext, ImageSource.gallery);
+                    }
+                  },
                 ),
 
                 const SizedBox(height: 12),
@@ -129,7 +137,11 @@ class PhotoPickerHelper {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       side: const BorderSide(color: AppTheme.border),
                     ),
-                    onPressed: () => Navigator.pop(sheetContext, null),
+                    onPressed: () {
+                      if (Navigator.canPop(sheetContext)) {
+                        Navigator.pop(sheetContext, null);
+                      }
+                    },
                     child: const Text(
                       'Batal',
                       style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
@@ -155,16 +167,6 @@ class PhotoPickerHelper {
       sourceName,
       allowMultiple: allowMultiple,
     );
-  }
-
-  /// Alias pemanggilan
-  static Future<PhotoSourceResult?> showPicker(
-    BuildContext context, {
-    String title = 'Pilih Sumber Foto',
-    String subtitle = 'Lampirkan foto bukti kondisi fasilitas kampus',
-    bool hasCurrentPhoto = false,
-  }) {
-    return pickImageWithSheet(context, title: title, subtitle: subtitle);
   }
 
   static Widget _buildSourceOption({
@@ -391,7 +393,9 @@ void showImagePreviewDialog(BuildContext context, String imagePath, String title
               title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
               leading: IconButton(
                 icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(dialogCtx),
+                onPressed: () {
+                  if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+                },
               ),
             ),
             Flexible(
