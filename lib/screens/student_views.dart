@@ -41,7 +41,7 @@ class StudentHomeScreen extends StatelessWidget {
 
         return CampusBackground(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -906,7 +906,7 @@ class _StudentReportsListScreenState extends State<StudentReportsListScreen> {
                             physics: const AlwaysScrollableScrollPhysics(
                               parent: ClampingScrollPhysics(),
                             ),
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
                             itemCount: displayedReports.length,
                             separatorBuilder: (_, _) => const SizedBox(height: 12),
                             itemBuilder: (context, idx) {
@@ -1079,7 +1079,7 @@ class StudentGuideScreen extends StatelessWidget {
       ),
       body: CampusBackground(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
         children: [
           const Text(
             'Alur Monitoring Fasilitas Kampus',

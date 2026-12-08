@@ -291,7 +291,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           backgroundColor: AppTheme.background,
           body: CampusBackground(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

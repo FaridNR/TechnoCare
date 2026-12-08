@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models/facility_models.dart';
@@ -145,6 +146,7 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
 
         return Scaffold(
       backgroundColor: AppTheme.background,
+      extendBody: isStudent,
       appBar: AppBar(
         toolbarHeight: 52,
         titleSpacing: isCompact ? 10 : 16,
@@ -371,167 +373,217 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
       ),
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: AppTheme.border, width: 1.2),
-            boxShadow: AppTheme.floatingDockShadow,
-          ),
-          child: Row(
-            children: isStudent
-                ? [
-                    _buildDockItem(
-                      index: 0,
-                      selectedIndex: _currentStudentIndex,
-                      icon: Icons.home_rounded,
-                      label: 'Beranda',
-                      onTap: () => setState(() => _currentStudentIndex = 0),
-                    ),
-                    _buildDockItem(
-                      index: 1,
-                      selectedIndex: _currentStudentIndex,
-                      icon: Icons.assignment_rounded,
-                      label: 'Laporan',
-                      onTap: () => setState(() => _currentStudentIndex = 1),
-                    ),
-                    // Tombol Tengah Buat Laporan
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Semantics(
-                        label: 'Buat laporan kerusakan',
-                        button: true,
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [AppTheme.primary, AppTheme.primaryDark],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppTheme.primaryDark.withValues(alpha: 0.25),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
+        child: isStudent
+            ? _buildStudentNotchedDock(context)
+            : Container(
+                margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: AppTheme.border, width: 1.2),
+                  boxShadow: AppTheme.floatingDockShadow,
+                ),
+                child: Row(
+                  children: isTeknisi
+                      ? [
+                          _buildDockItem(
+                            index: 0,
+                            selectedIndex: _currentTechIndex,
+                            icon: Icons.handyman_rounded,
+                            label: 'Laporan',
+                            badgeCount: unclaimedTechCount,
+                            onTap: () => setState(() => _currentTechIndex = 0),
                           ),
-                          child: Material(
-                            type: MaterialType.transparency,
-                            shape: const CircleBorder(),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              splashColor: Colors.white.withValues(alpha: 0.24),
-                              highlightColor: Colors.white.withValues(alpha: 0.12),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => CreateReportScreen(repository: widget.repository),
-                                  ),
-                                );
-                              },
-                              child: const Center(
-                                child: Icon(
-                                  Icons.add_rounded,
-                                  color: Colors.white,
-                                  size: 26,
-                                ),
-                              ),
-                            ),
+                          _buildDockItem(
+                            index: 1,
+                            selectedIndex: _currentTechIndex,
+                            icon: Icons.insights_rounded,
+                            label: 'Statistik',
+                            onTap: () => setState(() => _currentTechIndex = 1),
                           ),
-                        ),
-                      ),
-                    ),
-                    _buildDockItem(
-                      index: 3,
-                      selectedIndex: _currentStudentIndex,
-                      icon: Icons.menu_book_rounded,
-                      label: 'Panduan',
-                      onTap: () => setState(() => _currentStudentIndex = 3),
-                    ),
-                    _buildDockItem(
-                      index: 4,
-                      selectedIndex: _currentStudentIndex,
-                      icon: Icons.person_rounded,
-                      label: 'Profil',
-                      onTap: () => setState(() => _currentStudentIndex = 4),
-                    ),
-                  ]
-                : (isTeknisi
-                    ? [
-                        _buildDockItem(
-                          index: 0,
-                          selectedIndex: _currentTechIndex,
-                          icon: Icons.handyman_rounded,
-                          label: 'Laporan',
-                          badgeCount: unclaimedTechCount,
-                          onTap: () => setState(() => _currentTechIndex = 0),
-                        ),
-                        _buildDockItem(
-                          index: 1,
-                          selectedIndex: _currentTechIndex,
-                          icon: Icons.insights_rounded,
-                          label: 'Statistik',
-                          onTap: () => setState(() => _currentTechIndex = 1),
-                        ),
-                        _buildDockItem(
-                          index: 2,
-                          selectedIndex: _currentTechIndex,
-                          icon: Icons.account_circle_rounded,
-                          label: 'Akun',
-                          onTap: () => setState(() => _currentTechIndex = 2),
-                        ),
-                      ]
-                    : [
-                        _buildDockItem(
-                          index: 0,
-                          selectedIndex: _currentAdminIndex,
-                          icon: Icons.inbox_rounded,
-                          label: 'Antrian',
-                          badgeCount: widget.repository.reports.where((r) => r.status == ReportStatus.dilaporkan).length,
-                          onTap: () => setState(() => _currentAdminIndex = 0),
-                        ),
-                        _buildDockItem(
-                          index: 1,
-                          selectedIndex: _currentAdminIndex,
-                          icon: Icons.people_alt_rounded,
-                          label: 'Akun',
-                          onTap: () => setState(() => _currentAdminIndex = 1),
-                        ),
-                        _buildDockItem(
-                          index: 2,
-                          selectedIndex: _currentAdminIndex,
-                          icon: Icons.insights_rounded,
-                          label: 'Statistik',
-                          onTap: () => setState(() => _currentAdminIndex = 2),
-                        ),
-                        _buildDockItem(
-                          index: 3,
-                          selectedIndex: _currentAdminIndex,
-                          icon: Icons.domain_rounded,
-                          label: 'Gedung',
-                          onTap: () => setState(() => _currentAdminIndex = 3),
-                        ),
-                        _buildDockItem(
-                          index: 4,
-                          selectedIndex: _currentAdminIndex,
-                          icon: Icons.account_circle_rounded,
-                          label: 'Profil',
-                          onTap: () => setState(() => _currentAdminIndex = 4),
-                        ),
-                      ]),
-          ),
-        ),
+                          _buildDockItem(
+                            index: 2,
+                            selectedIndex: _currentTechIndex,
+                            icon: Icons.account_circle_rounded,
+                            label: 'Akun',
+                            onTap: () => setState(() => _currentTechIndex = 2),
+                          ),
+                        ]
+                      : [
+                          _buildDockItem(
+                            index: 0,
+                            selectedIndex: _currentAdminIndex,
+                            icon: Icons.inbox_rounded,
+                            label: 'Antrian',
+                            badgeCount: widget.repository.reports
+                                .where((r) => r.status == ReportStatus.dilaporkan)
+                                .length,
+                            onTap: () => setState(() => _currentAdminIndex = 0),
+                          ),
+                          _buildDockItem(
+                            index: 1,
+                            selectedIndex: _currentAdminIndex,
+                            icon: Icons.people_alt_rounded,
+                            label: 'Akun',
+                            onTap: () => setState(() => _currentAdminIndex = 1),
+                          ),
+                          _buildDockItem(
+                            index: 2,
+                            selectedIndex: _currentAdminIndex,
+                            icon: Icons.insights_rounded,
+                            label: 'Statistik',
+                            onTap: () => setState(() => _currentAdminIndex = 2),
+                          ),
+                          _buildDockItem(
+                            index: 3,
+                            selectedIndex: _currentAdminIndex,
+                            icon: Icons.domain_rounded,
+                            label: 'Gedung',
+                            onTap: () => setState(() => _currentAdminIndex = 3),
+                          ),
+                          _buildDockItem(
+                            index: 4,
+                            selectedIndex: _currentAdminIndex,
+                            icon: Icons.account_circle_rounded,
+                            label: 'Profil',
+                            onTap: () => setState(() => _currentAdminIndex = 4),
+                          ),
+                        ],
+                ),
+              ),
       ),
     );
       },
+    );
+  }
+
+  Widget _buildStudentNotchedDock(BuildContext context) {
+    const double barHeight = 64.0;
+    const double fabSize = 58.0;
+    const double fabRise = 20.0;
+    const double notchGap = 7.0;
+    const double stackHeight = barHeight + fabRise;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: SizedBox(
+        height: stackHeight,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
+          children: [
+            // Latar putih melengkung mengikuti kontur lingkaran tombol +
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: barHeight,
+              child: CustomPaint(
+                painter: _NotchedDockPainter(
+                  fabRadius: fabSize / 2,
+                  fabCenterOffsetY: (fabSize / 2) - fabRise,
+                  notchGap: notchGap,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      _buildDockItem(
+                        index: 0,
+                        selectedIndex: _currentStudentIndex,
+                        icon: Icons.home_rounded,
+                        label: 'Beranda',
+                        onTap: () => setState(() => _currentStudentIndex = 0),
+                      ),
+                      _buildDockItem(
+                        index: 1,
+                        selectedIndex: _currentStudentIndex,
+                        icon: Icons.assignment_rounded,
+                        label: 'Laporan',
+                        onTap: () => setState(() => _currentStudentIndex = 1),
+                      ),
+                      const SizedBox(width: 76),
+                      _buildDockItem(
+                        index: 3,
+                        selectedIndex: _currentStudentIndex,
+                        icon: Icons.menu_book_rounded,
+                        label: 'Panduan',
+                        onTap: () => setState(() => _currentStudentIndex = 3),
+                      ),
+                      _buildDockItem(
+                        index: 4,
+                        selectedIndex: _currentStudentIndex,
+                        icon: Icons.person_rounded,
+                        label: 'Profil',
+                        onTap: () => setState(() => _currentStudentIndex = 4),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // Tombol + tengah yang lebih besar dan terangkat di dalam lekukan putih
+            Positioned(
+              top: 0,
+              child: Semantics(
+                label: 'Buat laporan kerusakan',
+                button: true,
+                child: Container(
+                  width: fabSize,
+                  height: fabSize,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppTheme.primary, AppTheme.primaryDark],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryDark.withValues(alpha: 0.34),
+                        blurRadius: 16,
+                        offset: const Offset(0, 7),
+                        spreadRadius: -1,
+                      ),
+                    ],
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      splashColor: Colors.white.withValues(alpha: 0.26),
+                      highlightColor: Colors.white.withValues(alpha: 0.12),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CreateReportScreen(repository: widget.repository),
+                          ),
+                        );
+                      },
+                      child: const Center(
+                        child: Icon(
+                          Icons.add_rounded,
+                          color: Colors.white,
+                          size: 31,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -558,14 +610,14 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                 clipBehavior: Clip.none,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                     decoration: BoxDecoration(
                       color: isSelected ? AppTheme.primaryContainer : Colors.transparent,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: Icon(
                       icon,
-                      size: 20,
+                      size: 21,
                       color: isSelected ? AppTheme.primaryDark : AppTheme.textSecondary,
                     ),
                   ),
@@ -592,13 +644,13 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
                     ),
                 ],
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 10.5,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                   color: isSelected ? AppTheme.primaryDark : AppTheme.textSecondary,
                 ),
@@ -609,4 +661,96 @@ class _MainPortalScreenState extends State<MainPortalScreen> {
       ),
     );
   }
+}
+
+/// Menggambar dock navigasi putih berbentuk pil dengan lekukan cekung halus
+/// di tengah atas yang mengikuti kontur lingkaran tombol +.
+class _NotchedDockPainter extends CustomPainter {
+  final double fabRadius;
+  final double fabCenterOffsetY;
+  final double notchGap;
+
+  const _NotchedDockPainter({
+    required this.fabRadius,
+    required this.fabCenterOffsetY,
+    required this.notchGap,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final r = h / 2;
+    final cx = w / 2;
+    final cy = fabCenterOffsetY;
+    final notchR = fabRadius + notchGap;
+    const shoulderR = 12.0;
+
+    final dy = shoulderR - cy;
+    final sumR = notchR + shoulderR;
+    final dx = math.sqrt(math.max(0.0, sumR * sumR - dy * dy));
+    final alpha = math.atan2(cy - shoulderR, dx);
+
+    final path = Path()
+      ..moveTo(r, 0)
+      ..lineTo(cx - dx, 0)
+      ..arcTo(
+        Rect.fromCircle(center: Offset(cx - dx, shoulderR), radius: shoulderR),
+        -math.pi / 2,
+        (math.pi / 2) + alpha,
+        false,
+      )
+      ..arcTo(
+        Rect.fromCircle(center: Offset(cx, cy), radius: notchR),
+        math.pi + alpha,
+        -(math.pi + 2 * alpha),
+        false,
+      )
+      ..arcTo(
+        Rect.fromCircle(center: Offset(cx + dx, shoulderR), radius: shoulderR),
+        math.pi - alpha,
+        (math.pi / 2) + alpha,
+        false,
+      )
+      ..lineTo(w - r, 0)
+      ..arcTo(
+        Rect.fromCircle(center: Offset(w - r, r), radius: r),
+        -math.pi / 2,
+        math.pi,
+        false,
+      )
+      ..lineTo(r, h)
+      ..arcTo(
+        Rect.fromCircle(center: Offset(r, r), radius: r),
+        math.pi / 2,
+        math.pi,
+        false,
+      )
+      ..close();
+
+    // Bayangan lembut mengambang di bawah seluruh bentuk dock melengkung
+    final shadowPaint = Paint()
+      ..color = const Color(0xFF0A2E17).withValues(alpha: 0.12)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
+    canvas.save();
+    canvas.translate(0, 6);
+    canvas.drawPath(path, shadowPaint);
+    canvas.restore();
+
+    // Isi putih bersih + garis tepi tipis mengikuti lekukan
+    canvas.drawPath(path, Paint()..color = Colors.white);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = AppTheme.border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NotchedDockPainter oldDelegate) =>
+      oldDelegate.fabRadius != fabRadius ||
+      oldDelegate.fabCenterOffsetY != fabCenterOffsetY ||
+      oldDelegate.notchGap != notchGap;
 }
